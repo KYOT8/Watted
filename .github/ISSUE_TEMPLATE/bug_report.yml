@@ -1,0 +1,43 @@
+name: Bug report / Zgłoś błąd
+description: Something doesn't work or shows wrong values / Coś nie działa albo pokazuje złe wartości
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting! You can write in English or Polish. / Dzięki za zgłoszenie! Możesz pisać po angielsku albo po polsku.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens? / Co się dzieje?
+      description: Describe the problem and how to reproduce it, step by step.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect? / Czego się spodziewałeś?
+  - type: input
+    id: version
+    attributes:
+      label: Watted version / Wersja Watted
+      description: Shown at the bottom of the settings. / Widać ją na dole ustawień.
+      placeholder: e.g. 1.9.2
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version / Wersja Windows
+      placeholder: e.g. Windows 11 24H2
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Hardware / Sprzęt
+      description: CPU, graphics card, laptop model (if it's a laptop).
+      placeholder: e.g. AMD Ryzen 9 9900X, Radeon RX 6800 XT
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Contents of %AppData%\Watted\watted.log (paste it or drag the file here).
+      render: text

@@ -1,0 +1,11 @@
+name: Feature request / Pomysł na funkcję
+description: Suggest a new feature or a change / Zaproponuj nową funkcję albo zmianę
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Idea / Pomysł
+      description: What should Watted do and how would it help you? / Co Watted powinien robić i do czego by Ci się to przydało?
+    validations:
+      required: true
