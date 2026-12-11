@@ -1,0 +1,1136 @@
+<Window x:Class="Watted.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:Watted.UI"
+        Title="{ui:Tr WindowTitle}"
+        Width="1180" Height="860" MinWidth="720" MinHeight="520"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BgBrush}"
+        Foreground="{DynamicResource TextBrush}"
+        FontFamily="{StaticResource UiFont}"
+        Icon="pack://application:,,,/Assets/watted.ico"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+
+    <Window.Resources>
+
+        <!-- Karta komponentu -->
+        <DataTemplate x:Key="ComponentCard" DataType="{x:Type ui:ComponentVM}">
+            <Border Style="{StaticResource Card}" Margin="0,0,16,16">
+                <StackPanel>
+                    <DockPanel LastChildFill="False">
+                        <Ellipse Width="10" Height="10" Fill="{Binding Brush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="{Binding TypeLabel}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                        <Border DockPanel.Dock="Right" Background="{DynamicResource BadgeBgBrush}" CornerRadius="6" Padding="8,2"
+                                Visibility="{Binding IsEstimate, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{ui:Tr Estimate}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource BadgeTextBrush}" />
+                        </Border>
+                    </DockPanel>
+
+                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontSize="15" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" Margin="0,8,0,0" />
+
+                    <Grid Height="64" Margin="0,6,0,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom"
+                                    Visibility="{Binding HasWatts, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding WattsNumber}" FontFamily="{StaticResource NumberFont}"
+                                       FontSize="52" FontWeight="SemiBold" Foreground="{Binding Brush}"
+                                       Typography.NumeralAlignment="Tabular" />
+                            <TextBlock Text="W" FontSize="22" Foreground="{DynamicResource MutedBrush}"
+                                       VerticalAlignment="Bottom" Margin="6,0,0,10" />
+                        </StackPanel>
+                        <TextBlock Text="{ui:Tr NoData}" FontSize="24" Foreground="{DynamicResource MutedBrush}"
+                                   VerticalAlignment="Bottom" Margin="0,0,0,10"
+                                   Visibility="{Binding NoWatts, Converter={StaticResource BoolToVis}}" />
+                    </Grid>
+
+                    <UniformGrid Rows="1" Margin="0,14,0,0" Visibility="{Binding ShowTempLoad, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Visibility="{Binding ShowTemp, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{ui:Tr Temperature}" Style="{StaticResource Caption}" />
+                            <TextBlock Text="{Binding TempText}" Style="{StaticResource StatValue}" Margin="0,3,0,0" />
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding ShowLoad, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{ui:Tr Load}" Style="{StaticResource Caption}" />
+                            <TextBlock Text="{Binding LoadText}" Style="{StaticResource StatValue}" Margin="0,3,0,0" />
+                        </StackPanel>
+                    </UniformGrid>
+
+                    <StackPanel Visibility="{Binding HasDetails, Converter={StaticResource BoolToVis}}">
+                        <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,14,0,8" />
+                        <ItemsControl ItemsSource="{Binding Details}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type ui:DetailVM}">
+                                    <DockPanel Margin="0,3">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontSize="14" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextBrush}" Typography.NumeralAlignment="Tabular" />
+                                        <TextBlock Text="{Binding Label}" FontSize="14" Foreground="{DynamicResource MutedBrush}" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <TextBlock Text="{Binding Note}" TextWrapping="Wrap" FontSize="12" Margin="0,12,0,0"
+                               Foreground="{DynamicResource MutedBrush}"
+                               Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+        <Style x:Key="StatTile" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource TileBrush}" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="16,14" />
+            <Setter Property="Margin" Value="0,0,12,12" />
+        </Style>
+
+        <Style x:Key="SettingsGroup" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Margin" Value="0,18,0,10" />
+        </Style>
+
+        <Style x:Key="SettingLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Margin" Value="0,14,0,6" />
+        </Style>
+
+        <!-- Wiersz planu zasilania (RadioButton jako karta) -->
+        <Style x:Key="PlanRow" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="{DynamicResource TileBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
+                                BorderThickness="1" CornerRadius="10" Padding="14,10">
+                            <DockPanel>
+                                <Border x:Name="Badge" DockPanel.Dock="Right" Background="{DynamicResource AccentBrush}" CornerRadius="6"
+                                        Padding="8,2" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="Collapsed">
+                                    <TextBlock Text="{ui:Tr PwActive}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource OnAccentBrush}" />
+                                </Border>
+                                <ContentPresenter VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Badge" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Karta trybu pracy (RadioButton) - ikona z Tag -->
+        <Style x:Key="ProfileCard" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="{DynamicResource TileBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
+                                BorderThickness="2" CornerRadius="12" Padding="16,14" MinHeight="132">
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top">
+                                    <Border x:Name="Badge" DockPanel.Dock="Right" Background="{DynamicResource AccentBrush}" CornerRadius="6"
+                                            Padding="8,2" VerticalAlignment="Top" Visibility="Collapsed">
+                                        <TextBlock Text="{ui:Tr PwActive}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource OnAccentBrush}" />
+                                    </Border>
+                                    <TextBlock x:Name="Ico" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               FontSize="24" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Left" />
+                                </DockPanel>
+                                <ContentPresenter />
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Ico" Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Badge" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- ===================== Nagłówek ===================== -->
+        <Grid Margin="28,22,28,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Image Source="pack://application:,,,/Assets/watted.ico" Width="40" Height="40" Margin="0,0,14,0" />
+                <StackPanel VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Watted" FontSize="24" FontWeight="SemiBold" />
+                        <Border Background="{DynamicResource AccentBrush}" CornerRadius="6" Padding="7,2" Margin="10,0,0,0"
+                                VerticalAlignment="Center" Visibility="{Binding Settings.ExpertMode, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{ui:Tr ExpertBadge}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource OnAccentBrush}" />
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Text="{ui:Tr AppSubtitle}" FontSize="13" Foreground="{DynamicResource MutedBrush}" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Odczyty / Tryby mocy / Statystyki (historia tylko gdy zapis jest włączony) -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="32,0,0,0">
+                <RadioButton Style="{StaticResource Segment}" GroupName="View" Margin="0,0,6,0"
+                             IsChecked="{Binding ViewTab, Converter={StaticResource Eq}, ConverterParameter=live}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="{ui:Tr TabLive}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton Style="{StaticResource Segment}" GroupName="View" Margin="0,0,6,0"
+                             IsChecked="{Binding ViewTab, Converter={StaticResource Eq}, ConverterParameter=power}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xEC4A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="{ui:Tr TabPower}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton Style="{StaticResource Segment}" GroupName="View" Margin="0"
+                             Visibility="{Binding Settings.HistoryEnabled, Converter={StaticResource BoolToVis}}"
+                             IsChecked="{Binding ViewTab, Converter={StaticResource Eq}, ConverterParameter=history}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE9D2;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="{ui:Tr TabHistory}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </RadioButton>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0">
+                <TextBlock Text="{ui:Tr Total}" Style="{StaticResource Caption}" HorizontalAlignment="Right" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                            Visibility="{Binding HasTotal, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding TotalNumber}" FontFamily="{StaticResource NumberFont}" FontSize="52"
+                               FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
+                    <TextBlock Text="W" FontSize="22" Foreground="{DynamicResource MutedBrush}"
+                               VerticalAlignment="Bottom" Margin="6,0,0,11" />
+                </StackPanel>
+                <TextBlock Text="{ui:Tr NoData}" FontSize="28" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right"
+                           Margin="0,8,0,8" Visibility="{Binding NoTotal, Converter={StaticResource BoolToVis}}" />
+                <TextBlock Text="{Binding TotalLabel}" FontSize="12" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                <Button Style="{StaticResource FlatButton}" Click="OpenSettings_Click" HorizontalAlignment="Right"
+                        ToolTip="{ui:Tr Settings}" Padding="12,10">
+                    <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="16" />
+                </Button>
+                <!-- Prosty / Ekspert -->
+                <Border Background="{DynamicResource TileBrush}" CornerRadius="10" Padding="3" Margin="0,10,0,0" ToolTip="{ui:Tr ExpertModeTip}">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton Style="{StaticResource Segment}" GroupName="UiMode" Content="{ui:Tr UiSimple}" Margin="0" FontSize="12"
+                                     IsChecked="{Binding Settings.ExpertMode, Converter={StaticResource Eq}, ConverterParameter=False}" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="UiMode" Content="{ui:Tr UiExpert}" Margin="3,0,0,0" FontSize="12"
+                                     IsChecked="{Binding Settings.ExpertMode, Converter={StaticResource Eq}, ConverterParameter=True}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+
+        <!-- ===================== Komunikaty ===================== -->
+        <StackPanel Grid.Row="1" Margin="28,0,28,4">
+            <Border Background="{DynamicResource WarnBgBrush}" BorderBrush="{DynamicResource WarnBorderBrush}" BorderThickness="1"
+                    CornerRadius="10" Padding="16,12" Margin="0,0,0,10"
+                    Visibility="{Binding ShowPawnIoBanner, Converter={StaticResource BoolToVis}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource WarnTextBrush}">
+                            <Run FontWeight="SemiBold" Text="{ui:Tr PawnTitle}" />
+                            <Run Text="{ui:Tr PawnText}" />
+                        </TextBlock>
+                        <TextBlock Text="{Binding PawnIoStatus}" FontSize="12" Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Style="{StaticResource FlatButton}" Margin="16,0,0,0" VerticalAlignment="Center"
+                            Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource OnAccentBrush}" BorderThickness="0"
+                            IsEnabled="{Binding PawnIoIdle}" Click="InstallPawnIo_Click">
+                        <TextBlock Text="{ui:Tr PawnInstall}" FontWeight="SemiBold" />
+                    </Button>
+                </Grid>
+            </Border>
+            <Border Background="{DynamicResource ErrBgBrush}" BorderBrush="{DynamicResource ErrBorderBrush}" BorderThickness="1"
+                    CornerRadius="10" Padding="16,12" Margin="0,0,0,10"
+                    Visibility="{Binding ShowAdminBanner, Converter={StaticResource BoolToVis}}">
+                <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource ErrTextBrush}" Text="{ui:Tr AdminBanner}" />
+            </Border>
+            <Border Background="{DynamicResource ErrBgBrush}" BorderBrush="{DynamicResource ErrBorderBrush}" BorderThickness="1"
+                    CornerRadius="10" Padding="16,12" Margin="0,0,0,10"
+                    Visibility="{Binding ShowErrorBanner, Converter={StaticResource BoolToVis}}">
+                <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource ErrTextBrush}" Text="{Binding ErrorText}" />
+            </Border>
+        </StackPanel>
+
+        <!-- ===================== Widok: na żywo ===================== -->
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      x:Name="Scroller" Visibility="{Binding IsLiveView, Converter={StaticResource BoolToVis}}">
+            <StackPanel Margin="28,6,12,28">
+
+                <TextBlock Text="{ui:Tr Detecting}" FontSize="14" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,20"
+                           Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
+
+                <ItemsControl ItemsSource="{Binding Components}" ItemTemplate="{StaticResource ComponentCard}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="{Binding DataContext.Columns, RelativeSource={RelativeSource AncestorType=Window}}" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+
+                <!-- Wykres -->
+                <Border Style="{StaticResource Card}" Margin="0,0,16,16"
+                        Visibility="{Binding Settings.ChartVisible, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,14">
+                            <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource SectionTitle}"
+                                       VerticalAlignment="Center" Margin="0,0,24,0" />
+                            <ItemsControl x:Name="Legend" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel HorizontalAlignment="Right" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type ui:ChartSeries}">
+                                        <StackPanel Orientation="Horizontal" Margin="14,2,0,2">
+                                            <Border Width="14" Height="3" CornerRadius="1.5" Background="{Binding Brush}"
+                                                    VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </DockPanel>
+                        <ui:PowerChart x:Name="Chart" Height="280" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Bateria (tylko gdy istnieje; kafelki tylko z danymi, które bateria podaje) -->
+                <Border Style="{StaticResource Card}" Margin="0,0,16,16" DataContext="{Binding Battery}"
+                        Visibility="{Binding DataContext.HasBattery, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,14">
+                            <TextBlock Text="{ui:Tr Battery}" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </DockPanel>
+
+                        <UniformGrid Columns="{Binding DataContext.BatteryColumns, RelativeSource={RelativeSource AncestorType=Window}}">
+                            <Border Style="{StaticResource StatTile}" Visibility="{Binding HasHealth, Converter={StaticResource BoolToVis}}">
+                                <StackPanel>
+                                    <TextBlock Text="{ui:Tr BatHealth}" Style="{StaticResource Caption}" />
+                                    <TextBlock Text="{Binding HealthText}" Style="{StaticResource StatValue}" FontSize="30" Margin="0,4,0,0" />
+                                    <ProgressBar Value="{Binding HealthValue}" Maximum="100" Margin="0,8,0,8" Foreground="{DynamicResource HealthBrush}" />
+                                    <TextBlock Text="{Binding HealthSub}" Style="{StaticResource Hint}" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource StatTile}" Visibility="{Binding HasCycles, Converter={StaticResource BoolToVis}}">
+                                <StackPanel>
+                                    <TextBlock Text="{ui:Tr BatCycles}" Style="{StaticResource Caption}" />
+                                    <TextBlock Text="{Binding CyclesText}" Style="{StaticResource StatValue}" FontSize="30" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource StatTile}" Visibility="{Binding HasCharge, Converter={StaticResource BoolToVis}}">
+                                <StackPanel>
+                                    <TextBlock Text="{ui:Tr BatCharge}" Style="{StaticResource Caption}" />
+                                    <TextBlock Text="{Binding ChargeText}" Style="{StaticResource StatValue}" FontSize="30" Margin="0,4,0,0" />
+                                    <ProgressBar Value="{Binding ChargeValue}" Maximum="100" Margin="0,8,0,8" Foreground="{DynamicResource AccentBrush}" />
+                                    <TextBlock Text="{Binding ChargeSub}" Style="{StaticResource Hint}" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource StatTile}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding PowerLabel}" Style="{StaticResource Caption}" />
+                                    <TextBlock Text="{Binding PowerText}" Style="{StaticResource StatValue}" FontSize="30" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource StatTile}" Visibility="{Binding HasTime, Converter={StaticResource BoolToVis}}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding TimeLabel}" Style="{StaticResource Caption}" />
+                                    <TextBlock Text="{Binding TimeText}" Style="{StaticResource StatValue}" FontSize="30" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Urządzenia Bluetooth z baterią -->
+                <Border Style="{StaticResource Card}" Margin="0,0,16,16"
+                        Visibility="{Binding HasPeripherals, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,14">
+                            <TextBlock Text="{ui:Tr Devices}" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                            <TextBlock Text="{ui:Tr DevicesHint}" FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding Peripherals}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type ui:PeripheralVM}">
+                                    <Border Style="{StaticResource StatTile}" Width="250">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                       FontSize="26" VerticalAlignment="Center" Margin="0,0,14,0"
+                                                       Foreground="{DynamicResource AccentBrush}" />
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontSize="13" TextTrimming="CharacterEllipsis"
+                                                           Foreground="{DynamicResource MutedBrush}" />
+                                                <TextBlock Text="{Binding PercentText}" Style="{StaticResource StatValue}" FontSize="24" Margin="0,2,0,0" />
+                                                <ProgressBar Value="{Binding Percent}" Maximum="100" Margin="0,6,0,0" Foreground="{DynamicResource HealthBrush}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ===================== Widok: tryby mocy ===================== -->
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      Visibility="{Binding IsPowerView, Converter={StaticResource BoolToVis}}">
+            <StackPanel Margin="28,6,28,28" DataContext="{Binding Power}">
+
+                <!-- 1. Tryb zasilania -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <DockPanel>
+                            <Border DockPanel.Dock="Right" Background="{DynamicResource TileBrush}" CornerRadius="8" Padding="10,4" VerticalAlignment="Center"
+                                    Visibility="{Binding HasBattery, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{Binding SourceText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+                            </Border>
+                            <StackPanel>
+                                <TextBlock Text="{ui:Tr PwProfiles}" Style="{StaticResource SettingsGroup}" Margin="0,0,0,2" />
+                                <TextBlock Text="{ui:Tr PwProfilesHint}" Style="{StaticResource Hint}" />
+                            </StackPanel>
+                        </DockPanel>
+
+                        <ItemsControl ItemsSource="{Binding Profiles}" Margin="0,16,0,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Columns="4" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <RadioButton Style="{StaticResource ProfileCard}" GroupName="Profile" Margin="0,0,10,0"
+                                                 IsChecked="{Binding IsSelected, Mode=TwoWay}" Tag="{Binding Glyph}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,4" />
+                                            <TextBlock Text="{Binding Description}" Style="{StaticResource Hint}" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{ui:Tr PwCustom}" Style="{StaticResource Hint}" Margin="0,10,0,0"
+                                   Visibility="{Binding IsCustom, Converter={StaticResource BoolToVis}}" />
+
+                        <StackPanel Visibility="{Binding HasBattery, Converter={StaticResource BoolToVis}}">
+                            <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,18,0,14" />
+                            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding AutoEnabled}">
+                                <StackPanel>
+                                    <TextBlock Text="{ui:Tr PwAutoEnable}" FontSize="14" />
+                                    <TextBlock Style="{StaticResource Hint}" Text="{ui:Tr PwAutoHint}" />
+                                </StackPanel>
+                            </CheckBox>
+                            <StackPanel Margin="0,4,0,0" Visibility="{Binding AutoEnabled, Converter={StaticResource BoolToVis}}">
+                                <DockPanel Margin="0,8,0,0">
+                                    <TextBlock DockPanel.Dock="Left" Text="{ui:Tr PwAutoAc}" FontSize="13" Width="90" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6" />
+                                    <ItemsControl ItemsSource="{Binding Profiles}">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <RadioButton Style="{StaticResource Segment}" GroupName="AutoAc" Content="{Binding Name}"
+                                                             IsChecked="{Binding IsAutoAc, Mode=TwoWay}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </DockPanel>
+                                <DockPanel Margin="0,8,0,0">
+                                    <TextBlock DockPanel.Dock="Left" Text="{ui:Tr PwAutoDc}" FontSize="13" Width="90" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6" />
+                                    <ItemsControl ItemsSource="{Binding Profiles}">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <RadioButton Style="{StaticResource Segment}" GroupName="AutoDc" Content="{Binding Name}"
+                                                             IsChecked="{Binding IsAutoDc, Mode=TwoWay}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </DockPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- 2. Limit mocy procesora (ekspert) -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,16" Visibility="{Binding Expert, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <TextBlock Text="{ui:Tr PwLimit}" Style="{StaticResource SettingsGroup}" Margin="0,0,0,12" />
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" IsEnabled="{Binding LimitEnabled}">
+                                <TextBlock Text="{Binding LimitW}" FontFamily="{StaticResource NumberFont}" FontSize="34" FontWeight="SemiBold" />
+                                <TextBlock Text="W" FontSize="16" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom" Margin="4,0,0,7" />
+                            </StackPanel>
+                            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding LimitEnabled}" VerticalAlignment="Center">
+                                <StackPanel>
+                                    <TextBlock Text="{ui:Tr PwLimitEnable}" FontSize="14" />
+                                    <TextBlock Text="{Binding LimitStatus}" FontSize="12" Foreground="{DynamicResource AccentBrush}" Margin="0,2,0,0"
+                                               Visibility="{Binding LimitActive, Converter={StaticResource BoolToVis}}" />
+                                </StackPanel>
+                            </CheckBox>
+                        </DockPanel>
+                        <Slider Minimum="{Binding LimitMin}" Maximum="{Binding LimitMax}" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,12,0,0"
+                                Value="{Binding LimitW, Delay=250}" IsEnabled="{Binding LimitEnabled}" />
+                        <TextBlock Text="{ui:Tr PwLimitHint}" Style="{StaticResource Hint}" Margin="0,10,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 3. Ustawienia szczegółowe (jedno źródło zasilania naraz) -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,16" Visibility="{Binding HasSettings, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,4">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding HasBattery, Converter={StaticResource BoolToVis}}">
+                                <RadioButton Style="{StaticResource Segment}" GroupName="EditSrc" Content="{ui:Tr PwSrcAc}" Margin="0,0,4,0"
+                                             IsChecked="{Binding EditSource, Converter={StaticResource Eq}, ConverterParameter=ac}" />
+                                <RadioButton Style="{StaticResource Segment}" GroupName="EditSrc" Content="{ui:Tr PwSrcDc}" Margin="0"
+                                             IsChecked="{Binding EditSource, Converter={StaticResource Eq}, ConverterParameter=dc}" />
+                            </StackPanel>
+                            <TextBlock Text="{ui:Tr PwDetails}" Style="{StaticResource SettingsGroup}" Margin="0" VerticalAlignment="Center" />
+                        </DockPanel>
+
+                        <TextBlock Text="{ui:Tr PwProcessor}" Style="{StaticResource Caption}" Margin="0,14,0,0" />
+                            <DockPanel Margin="0,8,0,0">
+                                <TextBlock DockPanel.Dock="Left" Text="{ui:Tr PwCpuMax}" FontSize="14" Width="220" VerticalAlignment="Center" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Cpu, StringFormat={}{0} %}" FontSize="14" FontWeight="SemiBold" Width="70"
+                                           TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider Minimum="5" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                                        VerticalAlignment="Center" Value="{Binding Cpu, Delay=400}" />
+                            </DockPanel>
+                            <TextBlock Text="{ui:Tr PwLimitedNote}" Style="{StaticResource Hint}" Margin="220,2,0,0"
+                                       Visibility="{Binding LimitActive, Converter={StaticResource BoolToVis}}" />
+                            <DockPanel Margin="0,12,0,0" Visibility="{Binding Expert, Converter={StaticResource BoolToVis}}">
+                                <TextBlock DockPanel.Dock="Left" Text="{ui:Tr PwMinCpu}" FontSize="14" Width="220" VerticalAlignment="Center" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding MinCpu, StringFormat={}{0} %}" FontSize="14" FontWeight="SemiBold" Width="70"
+                                           TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                                        VerticalAlignment="Center" Value="{Binding MinCpu, Delay=400}" />
+                            </DockPanel>
+                            <DockPanel Margin="0,12,0,0" Visibility="{Binding Expert, Converter={StaticResource EqVis}, ConverterParameter=False}">
+                                <TextBlock DockPanel.Dock="Left" Text="{ui:Tr PwBoost}" FontSize="14" Width="220" VerticalAlignment="Center" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding Boost}" IsEnabled="{Binding HasBoost}" />
+                            </DockPanel>
+                            <DockPanel Margin="0,12,0,0" Visibility="{Binding Expert, Converter={StaticResource BoolToVis}}">
+                                <TextBlock DockPanel.Dock="Left" Text="{ui:Tr PwBoost}" FontSize="14" Width="220" VerticalAlignment="Center" Margin="0,0,0,6" />
+                                <WrapPanel IsEnabled="{Binding HasBoost}">
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="BoostMode" Content="{ui:Tr PwBoostOff}"
+                                                 IsChecked="{Binding BoostMode, Converter={StaticResource Eq}, ConverterParameter=0}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="BoostMode" Content="{ui:Tr PwBoostOn}"
+                                                 IsChecked="{Binding BoostMode, Converter={StaticResource Eq}, ConverterParameter=1}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="BoostMode" Content="{ui:Tr PwBoostAggr}"
+                                                 IsChecked="{Binding BoostMode, Converter={StaticResource Eq}, ConverterParameter=2}" />
+                                </WrapPanel>
+                            </DockPanel>
+                            <DockPanel Margin="0,12,0,0" Visibility="{Binding Expert, Converter={StaticResource BoolToVis}}">
+                                <TextBlock DockPanel.Dock="Left" Text="{ui:Tr PwEpp}" FontSize="14" Width="220" VerticalAlignment="Center" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Epp, StringFormat={}{0} %}" FontSize="14" FontWeight="SemiBold" Width="70"
+                                           TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                                        VerticalAlignment="Center" Value="{Binding Epp, Delay=400}" />
+                            </DockPanel>
+                            <TextBlock Text="{ui:Tr PwEppHint}" Style="{StaticResource Hint}" Margin="220,2,0,0" Visibility="{Binding Expert, Converter={StaticResource BoolToVis}}" />
+
+                        <TextBlock Text="{ui:Tr PwGroupScreen}" Style="{StaticResource Caption}" Margin="0,22,0,0" />
+                            <DockPanel Margin="0,8,0,0">
+                                <TextBlock DockPanel.Dock="Left" Text="{ui:Tr PwScreen}" FontSize="14" Width="220" VerticalAlignment="Center" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding ScreenText}" FontSize="14" FontWeight="SemiBold" Width="70"
+                                           TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider Minimum="0" Maximum="{Binding TimeSteps}" TickFrequency="1" IsSnapToTickEnabled="True"
+                                        VerticalAlignment="Center" Value="{Binding Screen, Delay=400}" />
+                            </DockPanel>
+                            <DockPanel Margin="0,12,0,0">
+                                <TextBlock DockPanel.Dock="Left" Text="{ui:Tr PwSleep}" FontSize="14" Width="220" VerticalAlignment="Center" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding SleepText}" FontSize="14" FontWeight="SemiBold" Width="70"
+                                           TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider Minimum="0" Maximum="{Binding TimeSteps}" TickFrequency="1" IsSnapToTickEnabled="True"
+                                        VerticalAlignment="Center" Value="{Binding Sleep, Delay=400}" />
+                            </DockPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- 4. Plany Windows (ekspert, gdy jest więcej niż jeden) -->
+                <Border Style="{StaticResource Card}" Margin="0,0,0,16" Visibility="{Binding ShowPlans, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <TextBlock Text="{ui:Tr PwPlans}" Style="{StaticResource SettingsGroup}" Margin="0,0,0,12" />
+                        <ItemsControl ItemsSource="{Binding Plans}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Margin="8,0,0,0" Padding="12,6"
+                                                Command="{Binding DeleteCommand}" ToolTip="{ui:Tr PwDelete}"
+                                                Visibility="{Binding ShowDelete, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" />
+                                        </Button>
+                                        <RadioButton Style="{StaticResource PlanRow}" GroupName="PowerPlan" IsChecked="{Binding IsActive, Mode=TwoWay}">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Description}" Style="{StaticResource Hint}" Margin="0,2,0,0"
+                                                           Visibility="{Binding HasDescription, Converter={StaticResource BoolToVis}}" />
+                                            </StackPanel>
+                                        </RadioButton>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ItemsControl ItemsSource="{Binding Missing}" Margin="0,6,0,0" Visibility="{Binding HasMissing, Converter={StaticResource BoolToVis}}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource FlatButton}" Content="{Binding Label}" Command="{Binding AddCommand}" Margin="0,0,8,8" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <Button Style="{StaticResource FlatButton}" Content="{ui:Tr PwOpenWindows}" HorizontalAlignment="Left"
+                        Click="PowerOpenWindows_Click" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ===================== Widok: historia ===================== -->
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      Visibility="{Binding IsHistoryView, Converter={StaticResource BoolToVis}}">
+            <StackPanel Margin="28,6,12,28" DataContext="{Binding History}">
+
+                <DockPanel Margin="0,0,16,16">
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                        <RadioButton Style="{StaticResource Segment}" GroupName="HistMode" Content="{ui:Tr HistDay}"
+                                     IsChecked="{Binding Mode, Converter={StaticResource Eq}, ConverterParameter=day}" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="HistMode" Content="{ui:Tr HistWeek}"
+                                     IsChecked="{Binding Mode, Converter={StaticResource Eq}, ConverterParameter=week}" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="HistMode" Content="{ui:Tr HistMonth}"
+                                     IsChecked="{Binding Mode, Converter={StaticResource Eq}, ConverterParameter=month}" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="HistMode" Content="{ui:Tr HistBattery}"
+                                     Visibility="{Binding HasBatteryLog, Converter={StaticResource BoolToVis}}"
+                                     IsChecked="{Binding Mode, Converter={StaticResource Eq}, ConverterParameter=battery}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                        <Button Style="{StaticResource FlatButton}" Content="{ui:Tr HistExport}" Click="HistExport_Click" Margin="6,0,0,6" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Button Style="{StaticResource FlatButton}" Padding="10,6" Click="HistPrev_Click" Margin="0,0,10,6"
+                                Visibility="{Binding ShowNav, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="&#xE76B;" FontFamily="Segoe MDL2 Assets" FontSize="12" />
+                        </Button>
+                        <TextBlock Text="{Binding PeriodText}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" MinWidth="180"
+                                   TextAlignment="Center" Margin="0,0,0,6" />
+                        <Button Style="{StaticResource FlatButton}" Padding="10,6" Click="HistNext_Click" Margin="10,0,6,6"
+                                Visibility="{Binding ShowNav, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="12" />
+                        </Button>
+                        <Button Style="{StaticResource FlatButton}" Padding="10,6" Content="{ui:Tr HistToday}" Click="HistToday_Click" Margin="0,0,0,6"
+                                Visibility="{Binding ShowNav, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                </DockPanel>
+
+                <UniformGrid Columns="4" Margin="0,0,4,4">
+                    <Border Style="{StaticResource StatTile}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Cap1}" Style="{StaticResource Caption}" />
+                            <TextBlock Text="{Binding EnergyText}" Style="{StaticResource StatValue}" FontSize="28" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource StatTile}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Cap2}" Style="{StaticResource Caption}" />
+                            <TextBlock Text="{Binding AvgText}" Style="{StaticResource StatValue}" FontSize="28" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource StatTile}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Cap3}" Style="{StaticResource Caption}" />
+                            <TextBlock Text="{Binding MaxText}" Style="{StaticResource StatValue}" FontSize="28" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource StatTile}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Cap4}" Style="{StaticResource Caption}" />
+                            <TextBlock Text="{Binding TimeText}" Style="{StaticResource StatValue}" FontSize="28" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <Border Style="{StaticResource Card}" Margin="0,4,16,16">
+                    <StackPanel>
+                        <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource SectionTitle}" Margin="0,0,0,14" />
+                        <Grid>
+                            <ui:HistoryChart x:Name="HistChart" Height="320" />
+                            <TextBlock Text="{ui:Tr HistEmpty}" FontSize="14" Foreground="{DynamicResource MutedBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ===================== Ustawienia (nakładka) ===================== -->
+        <Grid Grid.RowSpan="3" Background="{DynamicResource OverlayBrush}"
+              Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVis}}"
+              MouseLeftButtonDown="Overlay_MouseLeftButtonDown">
+            <Border Style="{StaticResource Card}" Width="580" Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Padding="0" MouseLeftButtonDown="SettingsCard_MouseLeftButtonDown" DataContext="{Binding Settings}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Text="{ui:Tr Settings}" Style="{StaticResource SectionTitle}" FontSize="20" Margin="26,22,26,12" />
+
+                    <WrapPanel Grid.Row="1" Margin="26,0,26,4">
+                        <RadioButton Style="{StaticResource Segment}" GroupName="SetTab" Content="{ui:Tr SetTabGeneral}"
+                                     IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=general}" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="SetTab" Content="{ui:Tr SetTabTaskbar}"
+                                     IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=taskbar}" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="SetTab" Content="{ui:Tr SetTabNotify}"
+                                     IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=notify}" />
+                        <RadioButton Style="{StaticResource Segment}" GroupName="SetTab" Content="{ui:Tr SetTabHistory}"
+                                     IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=history}" />
+                    </WrapPanel>
+                    <Border Grid.Row="1" Height="1" Background="{DynamicResource DividerBrush}" VerticalAlignment="Bottom" />
+
+                    <ScrollViewer Grid.Row="2" x:Name="SettingsScroller" VerticalScrollBarVisibility="Auto" MaxHeight="600">
+                        <Grid Margin="26,0,26,8">
+
+                            <!-- ============ OGÓLNE ============ -->
+                            <StackPanel Visibility="{Binding Tab, Converter={StaticResource EqVis}, ConverterParameter=general}">
+                                <TextBlock Text="{ui:Tr SetAppearance}" Style="{StaticResource SettingsGroup}" />
+
+                                <TextBlock Text="{ui:Tr SetLanguage}" Style="{StaticResource SettingLabel}" Margin="0,0,0,6" />
+                                <WrapPanel>
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="Lang" Content="{ui:Tr LangAuto}"
+                                                 IsChecked="{Binding Language, Converter={StaticResource Eq}, ConverterParameter=auto}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="Lang" Content="Polski"
+                                                 IsChecked="{Binding Language, Converter={StaticResource Eq}, ConverterParameter=pl}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="Lang" Content="English"
+                                                 IsChecked="{Binding Language, Converter={StaticResource Eq}, ConverterParameter=en}" />
+                                </WrapPanel>
+
+                                <TextBlock Text="{ui:Tr SetTheme}" Style="{StaticResource SettingLabel}" />
+                                <WrapPanel>
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="Theme" Content="{ui:Tr ThemeSystem}"
+                                                 IsChecked="{Binding Theme, Converter={StaticResource Eq}, ConverterParameter=system}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="Theme" Content="{ui:Tr ThemeDark}"
+                                                 IsChecked="{Binding Theme, Converter={StaticResource Eq}, ConverterParameter=dark}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="Theme" Content="{ui:Tr ThemeLight}"
+                                                 IsChecked="{Binding Theme, Converter={StaticResource Eq}, ConverterParameter=light}" />
+                                </WrapPanel>
+
+                                <CheckBox Style="{StaticResource ToggleSwitch}" Margin="0,14,0,0" IsChecked="{Binding ShowChart}">
+                                    <StackPanel>
+                                        <TextBlock Text="{ui:Tr SetShowChart}" FontSize="14" />
+                                        <TextBlock Style="{StaticResource Hint}" Text="{ui:Tr SetChartExpertHint}"
+                                                   Visibility="{Binding ExpertMode, Converter={StaticResource EqVis}, ConverterParameter=False}" />
+                                    </StackPanel>
+                                </CheckBox>
+
+                                <TextBlock Text="{ui:Tr SetChartRange}" Style="{StaticResource SettingLabel}" />
+                                <WrapPanel IsEnabled="{Binding ShowChart}">
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="Range" Content="{ui:Tr Range1}"
+                                                 IsChecked="{Binding ChartMinutes, Converter={StaticResource Eq}, ConverterParameter=1}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="Range" Content="{ui:Tr Range5}"
+                                                 IsChecked="{Binding ChartMinutes, Converter={StaticResource Eq}, ConverterParameter=5}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="Range" Content="{ui:Tr Range15}"
+                                                 IsChecked="{Binding ChartMinutes, Converter={StaticResource Eq}, ConverterParameter=15}" />
+                                </WrapPanel>
+
+                                <CheckBox Style="{StaticResource ToggleSwitch}" Margin="0,14,0,0" IsChecked="{Binding AlwaysOnTop}">
+                                    <TextBlock Text="{ui:Tr SetTopmost}" FontSize="14" />
+                                </CheckBox>
+
+                                <TextBlock Text="{ui:Tr SetBehavior}" Style="{StaticResource SettingsGroup}" />
+                                <TextBlock Text="{ui:Tr SetRefresh}" Style="{StaticResource SettingLabel}" Margin="0,0,0,6" />
+                                <WrapPanel>
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="Refresh" Content="{ui:Tr Refresh1}"
+                                                 IsChecked="{Binding RefreshSeconds, Converter={StaticResource Eq}, ConverterParameter=1}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="Refresh" Content="{ui:Tr Refresh2}"
+                                                 IsChecked="{Binding RefreshSeconds, Converter={StaticResource Eq}, ConverterParameter=2}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="Refresh" Content="{ui:Tr Refresh5}"
+                                                 IsChecked="{Binding RefreshSeconds, Converter={StaticResource Eq}, ConverterParameter=5}" />
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,0" Text="{ui:Tr SetRefreshHint}" />
+
+                                <CheckBox x:Name="AutostartCheck" Style="{StaticResource ToggleSwitch}" Margin="0,14,0,0"
+                                          Click="AutostartCheck_Click">
+                                    <StackPanel>
+                                        <TextBlock Text="{ui:Tr SetAutostart}" FontSize="14" />
+                                        <TextBlock Style="{StaticResource Hint}" Text="{ui:Tr SetAutostartHint}" />
+                                    </StackPanel>
+                                </CheckBox>
+                                <TextBlock x:Name="AutostartError" FontSize="12" Foreground="{DynamicResource ErrTextBrush}" TextWrapping="Wrap"
+                                           Visibility="Collapsed" Margin="0,6,0,0" />
+
+                                <CheckBox Style="{StaticResource ToggleSwitch}" Margin="0,14,0,0" IsChecked="{Binding MinimizeToTray}">
+                                    <TextBlock Text="{ui:Tr SetMinTray}" FontSize="14" />
+                                </CheckBox>
+                                <CheckBox Style="{StaticResource ToggleSwitch}" Margin="0,12,0,0" IsChecked="{Binding CloseToTray}">
+                                    <StackPanel>
+                                        <TextBlock Text="{ui:Tr SetCloseTray}" FontSize="14" />
+                                        <TextBlock Style="{StaticResource Hint}" Text="{ui:Tr SetCloseTrayHint}" />
+                                    </StackPanel>
+                                </CheckBox>
+
+                                <TextBlock x:Name="InfoText" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,22,0,0" />
+                            </StackPanel>
+
+                            <!-- ============ PASEK ZADAŃ ============ -->
+                            <StackPanel Visibility="{Binding Tab, Converter={StaticResource EqVis}, ConverterParameter=taskbar}">
+
+                                <TextBlock Text="{ui:Tr SetWidget}" Style="{StaticResource SettingsGroup}" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding WidgetEnabled}">
+                                    <StackPanel>
+                                        <TextBlock Text="{ui:Tr SetWidgetEnable}" FontSize="14" />
+                                        <TextBlock Style="{StaticResource Hint}" Text="{ui:Tr SetWidgetEnableHint}" />
+                                    </StackPanel>
+                                </CheckBox>
+
+                                <StackPanel IsEnabled="{Binding WidgetEnabled}">
+                                    <TextBlock Text="{ui:Tr SetWidgetItems}" Style="{StaticResource SettingLabel}" />
+                                    <TextBlock Text="{ui:Tr SetWidgetItemsHint}" Style="{StaticResource Hint}" Margin="0,-2,0,8" />
+                                    <ItemsControl ItemsSource="{Binding WidgetItemList}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type ui:WidgetItemVM}">
+                                                <Border Background="{DynamicResource TileBrush}" CornerRadius="8" Padding="12,6" Margin="0,0,0,4"
+                                                        Visibility="{Binding IsAvailable, Converter={StaticResource BoolToVis}}">
+                                                    <DockPanel>
+                                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+                                                            <Button Style="{StaticResource FlatButton}" Padding="9,5" Command="{Binding Up}" ToolTip="{ui:Tr MoveUp}">
+                                                                <TextBlock Text="&#xE70E;" FontFamily="Segoe MDL2 Assets" FontSize="11" />
+                                                            </Button>
+                                                            <Button Style="{StaticResource FlatButton}" Padding="9,5" Margin="4,0,0,0" Command="{Binding Down}" ToolTip="{ui:Tr MoveDown}">
+                                                                <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="11" />
+                                                            </Button>
+                                                        </StackPanel>
+                                                        <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding IsOn}" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Name}" FontSize="13" />
+                                                        </CheckBox>
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <TextBlock Text="{ui:Tr SetWidgetLayout}" Style="{StaticResource SettingLabel}" />
+                                    <WrapPanel>
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="WLayout" Content="{ui:Tr LayoutLine}"
+                                                     IsChecked="{Binding WidgetLayout, Converter={StaticResource Eq}, ConverterParameter=line}" />
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="WLayout" Content="{ui:Tr LayoutStack}"
+                                                     IsChecked="{Binding WidgetLayout, Converter={StaticResource Eq}, ConverterParameter=stack}" />
+                                    </WrapPanel>
+
+                                    <DockPanel Margin="0,14,0,0">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding WidgetFontSize, StringFormat={}{0} pt}" FontSize="13"
+                                                   Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Width="44" TextAlignment="Right" />
+                                        <TextBlock Text="{ui:Tr SetWidgetFont}" FontSize="14" VerticalAlignment="Center" Width="150" />
+                                        <Slider Minimum="8" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                Value="{Binding WidgetFontSize}" Margin="8,0" />
+                                    </DockPanel>
+                                    <CheckBox Style="{StaticResource ToggleSwitch}" Margin="0,12,0,0" IsChecked="{Binding WidgetBold}">
+                                        <TextBlock Text="{ui:Tr SetWidgetBold}" FontSize="14" />
+                                    </CheckBox>
+
+                                    <TextBlock Text="{ui:Tr SetWidgetColor}" Style="{StaticResource SettingLabel}" />
+                                    <WrapPanel>
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="WColor" Content="{ui:Tr ColAuto}"
+                                                     IsChecked="{Binding WidgetColor, Converter={StaticResource Eq}, ConverterParameter=auto}" />
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="WColor" Content="{ui:Tr ColWhite}"
+                                                     IsChecked="{Binding WidgetColor, Converter={StaticResource Eq}, ConverterParameter=white}" />
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="WColor" Content="{ui:Tr ColBlack}"
+                                                     IsChecked="{Binding WidgetColor, Converter={StaticResource Eq}, ConverterParameter=black}" />
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="WColor" Content="{ui:Tr ColAccent}"
+                                                     IsChecked="{Binding WidgetColor, Converter={StaticResource Eq}, ConverterParameter=accent}" />
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="WColor" Content="{ui:Tr ColLevel}"
+                                                     IsChecked="{Binding WidgetColor, Converter={StaticResource Eq}, ConverterParameter=level}" />
+                                    </WrapPanel>
+
+                                    <TextBlock Text="{ui:Tr SetWidgetLabels}" Style="{StaticResource SettingLabel}" />
+                                    <WrapPanel>
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="WLabels" Content="{ui:Tr LabFull}"
+                                                     IsChecked="{Binding WidgetLabels, Converter={StaticResource Eq}, ConverterParameter=full}" />
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="WLabels" Content="{ui:Tr LabShort}"
+                                                     IsChecked="{Binding WidgetLabels, Converter={StaticResource Eq}, ConverterParameter=short}" />
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="WLabels" Content="{ui:Tr LabNone}"
+                                                     IsChecked="{Binding WidgetLabels, Converter={StaticResource Eq}, ConverterParameter=none}" />
+                                    </WrapPanel>
+
+                                    <TextBlock Text="{ui:Tr SetWidgetSep}" Style="{StaticResource SettingLabel}" />
+                                    <WrapPanel>
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="WSep" Content="  ·  "
+                                                     IsChecked="{Binding WidgetSeparator, Converter={StaticResource Eq}, ConverterParameter=dot}" />
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="WSep" Content="  |  "
+                                                     IsChecked="{Binding WidgetSeparator, Converter={StaticResource Eq}, ConverterParameter=bar}" />
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="WSep" Content="{ui:Tr SepSpace}"
+                                                     IsChecked="{Binding WidgetSeparator, Converter={StaticResource Eq}, ConverterParameter=space}" />
+                                    </WrapPanel>
+
+                                    <TextBlock Text="{ui:Tr SetWidgetBg}" Style="{StaticResource SettingLabel}" />
+                                    <WrapPanel>
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="WBg" Content="{ui:Tr BgNone}"
+                                                     IsChecked="{Binding WidgetBackground, Converter={StaticResource Eq}, ConverterParameter=none}" />
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="WBg" Content="{ui:Tr BgTile}"
+                                                     IsChecked="{Binding WidgetBackground, Converter={StaticResource Eq}, ConverterParameter=tile}" />
+                                    </WrapPanel>
+                                    <DockPanel Margin="0,8,0,0" Visibility="{Binding WidgetBackground, Converter={StaticResource EqVis}, ConverterParameter=tile}">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding WidgetOpacity, StringFormat={}{0} %}" FontSize="13"
+                                                   Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Width="44" TextAlignment="Right" />
+                                        <TextBlock Text="{ui:Tr SetWidgetOpacity}" FontSize="14" VerticalAlignment="Center" Width="150" />
+                                        <Slider Minimum="10" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                                                Value="{Binding WidgetOpacity}" Margin="8,0" />
+                                    </DockPanel>
+
+                                    <TextBlock Text="{ui:Tr SetWidgetPos}" Style="{StaticResource SettingLabel}" />
+                                    <WrapPanel>
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="WPos" Content="{ui:Tr PosTray}"
+                                                     IsChecked="{Binding WidgetAnchor, Converter={StaticResource Eq}, ConverterParameter=tray}" />
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="WPos" Content="{ui:Tr PosLeft}"
+                                                     IsChecked="{Binding WidgetAnchor, Converter={StaticResource Eq}, ConverterParameter=left}" />
+                                    </WrapPanel>
+                                    <DockPanel Margin="0,8,0,0">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding WidgetOffset, StringFormat={}{0} px}" FontSize="13"
+                                                   Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Width="60" TextAlignment="Right" />
+                                        <TextBlock Text="{ui:Tr SetWidgetOffset}" FontSize="14" VerticalAlignment="Center" Width="150" />
+                                        <Slider Minimum="-300" Maximum="1200" TickFrequency="2" IsSnapToTickEnabled="True"
+                                                Value="{Binding WidgetOffset}" Margin="8,0" />
+                                    </DockPanel>
+                                    <CheckBox Style="{StaticResource ToggleSwitch}" Margin="0,12,0,0" IsChecked="{Binding WidgetUnlocked}">
+                                        <StackPanel>
+                                            <TextBlock Text="{ui:Tr SetWidgetDrag}" FontSize="14" />
+                                            <TextBlock Style="{StaticResource Hint}" Text="{ui:Tr SetWidgetDragHint}" />
+                                        </StackPanel>
+                                    </CheckBox>
+                                    <Button Style="{StaticResource FlatButton}" Content="{ui:Tr SetWidgetResetPos}" HorizontalAlignment="Left"
+                                            Margin="0,10,0,0" Click="WidgetResetPos_Click" />
+
+                                    <CheckBox Style="{StaticResource ToggleSwitch}" Margin="0,14,0,0" IsChecked="{Binding WidgetHideFullscreen}">
+                                        <TextBlock Text="{ui:Tr SetWidgetFullscreen}" FontSize="14" />
+                                    </CheckBox>
+                                </StackPanel>
+
+                                <TextBlock Text="{ui:Tr SetTrayIcon}" Style="{StaticResource SettingsGroup}" Margin="0,26,0,10" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding TrayAlwaysVisible}">
+                                    <StackPanel>
+                                        <TextBlock Text="{ui:Tr SetTrayAlways}" FontSize="14" />
+                                        <TextBlock Style="{StaticResource Hint}" Text="{ui:Tr SetTrayAlwaysHint}" />
+                                    </StackPanel>
+                                </CheckBox>
+
+                                <TextBlock Text="{ui:Tr SetTrayValue}" Style="{StaticResource SettingLabel}" />
+                                <WrapPanel>
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="TrayValue" Content="{ui:Tr ValTotal}"
+                                                 IsChecked="{Binding TrayValue, Converter={StaticResource Eq}, ConverterParameter=total}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="TrayValue" Content="{ui:Tr ValCpu}"
+                                                 IsChecked="{Binding TrayValue, Converter={StaticResource Eq}, ConverterParameter=cpu}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="TrayValue" Content="{ui:Tr ValGpu}"
+                                                 IsChecked="{Binding TrayValue, Converter={StaticResource Eq}, ConverterParameter=gpu}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="TrayValue" Content="{ui:Tr ValLogo}"
+                                                 IsChecked="{Binding TrayValue, Converter={StaticResource Eq}, ConverterParameter=logo}" />
+                                </WrapPanel>
+
+                                <TextBlock Text="{ui:Tr SetTrayStyle}" Style="{StaticResource SettingLabel}" />
+                                <WrapPanel>
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="TrayStyle" Content="{ui:Tr StyleLevel}"
+                                                 IsChecked="{Binding TrayStyle, Converter={StaticResource Eq}, ConverterParameter=level}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="TrayStyle" Content="{ui:Tr StyleAccent}"
+                                                 IsChecked="{Binding TrayStyle, Converter={StaticResource Eq}, ConverterParameter=accent}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="TrayStyle" Content="{ui:Tr StylePlain}"
+                                                 IsChecked="{Binding TrayStyle, Converter={StaticResource Eq}, ConverterParameter=plain}" />
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,0" Text="{ui:Tr SetTrayStyleHint}" />
+                            </StackPanel>
+
+                            <!-- ============ POWIADOMIENIA ============ -->
+                            <StackPanel Visibility="{Binding Tab, Converter={StaticResource EqVis}, ConverterParameter=notify}">
+                                <TextBlock Text="{ui:Tr SetNotify}" Style="{StaticResource SettingsGroup}" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding NotifyEnabled}">
+                                    <StackPanel>
+                                        <TextBlock Text="{ui:Tr SetNotifyEnable}" FontSize="14" />
+                                        <TextBlock Style="{StaticResource Hint}" Text="{ui:Tr SetNotifyEnableHint}" />
+                                    </StackPanel>
+                                </CheckBox>
+                                <StackPanel Margin="0,14,0,0" IsEnabled="{Binding NotifyEnabled}">
+                                    <TextBlock Text="{ui:Tr SetNotifyStyle}" Style="{StaticResource SettingLabel}" Margin="0,0,0,6" />
+                                    <WrapPanel>
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="NStyle" Content="{ui:Tr NtStyleWatted}"
+                                                     IsChecked="{Binding NotifyStyle, Converter={StaticResource Eq}, ConverterParameter=watted}" />
+                                        <RadioButton Style="{StaticResource Segment}" GroupName="NStyle" Content="{ui:Tr NtStyleWindows}"
+                                                     IsChecked="{Binding NotifyStyle, Converter={StaticResource Eq}, ConverterParameter=windows}" />
+                                    </WrapPanel>
+                                    <TextBlock Style="{StaticResource Hint}" Text="{ui:Tr SetNotifyStyleHint}" Margin="0,0,0,12" />
+                                    <Border Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding NotifyDeviceLow}">
+                                                <TextBlock Text="{ui:Tr NtOptDevice}" FontSize="14" TextWrapping="Wrap" />
+                                            </CheckBox>
+                                            <DockPanel Margin="0,8,0,0" IsEnabled="{Binding NotifyDeviceLow}">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding NotifyDeviceLowPct, StringFormat={}{0} %}" FontSize="13"
+                                                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Width="64" TextAlignment="Right" />
+                                                <TextBlock Text="{ui:Tr NtThreshold}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Width="60" />
+                                                <Slider Minimum="5" Maximum="50" TickFrequency="5" IsSnapToTickEnabled="True"
+                                                        Value="{Binding NotifyDeviceLowPct}" Margin="8,0" />
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,8" Visibility="{Binding HasLaptopBattery, Converter={StaticResource BoolToVis}}">
+                                        <StackPanel>
+                                            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding NotifyBatteryLow}">
+                                                <TextBlock Text="{ui:Tr NtOptBatteryLow}" FontSize="14" TextWrapping="Wrap" />
+                                            </CheckBox>
+                                            <DockPanel Margin="0,8,0,0" IsEnabled="{Binding NotifyBatteryLow}">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding NotifyBatteryLowPct, StringFormat={}{0} %}" FontSize="13"
+                                                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Width="64" TextAlignment="Right" />
+                                                <TextBlock Text="{ui:Tr NtThreshold}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Width="60" />
+                                                <Slider Minimum="5" Maximum="50" TickFrequency="5" IsSnapToTickEnabled="True"
+                                                        Value="{Binding NotifyBatteryLowPct}" Margin="8,0" />
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,8" Visibility="{Binding HasLaptopBattery, Converter={StaticResource BoolToVis}}">
+                                        <StackPanel>
+                                            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding NotifyBatteryFull}">
+                                                <TextBlock Text="{ui:Tr NtOptBatteryFull}" FontSize="14" TextWrapping="Wrap" />
+                                            </CheckBox>
+                                            <DockPanel Margin="0,8,0,0" IsEnabled="{Binding NotifyBatteryFull}">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding NotifyBatteryFullPct, StringFormat={}{0} %}" FontSize="13"
+                                                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Width="64" TextAlignment="Right" />
+                                                <TextBlock Text="{ui:Tr NtThreshold}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Width="60" />
+                                                <Slider Minimum="50" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                                                        Value="{Binding NotifyBatteryFullPct}" Margin="8,0" />
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding NotifyCpuTemp}">
+                                                <TextBlock Text="{ui:Tr NtOptCpu}" FontSize="14" TextWrapping="Wrap" />
+                                            </CheckBox>
+                                            <DockPanel Margin="0,8,0,0" IsEnabled="{Binding NotifyCpuTemp}">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding NotifyCpuTempC, StringFormat={}{0} °C}" FontSize="13"
+                                                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Width="64" TextAlignment="Right" />
+                                                <TextBlock Text="{ui:Tr NtThreshold}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Width="60" />
+                                                <Slider Minimum="50" Maximum="105" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                        Value="{Binding NotifyCpuTempC}" Margin="8,0" />
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding NotifyGpuTemp}">
+                                                <TextBlock Text="{ui:Tr NtOptGpu}" FontSize="14" TextWrapping="Wrap" />
+                                            </CheckBox>
+                                            <DockPanel Margin="0,8,0,0" IsEnabled="{Binding NotifyGpuTemp}">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding NotifyGpuTempC, StringFormat={}{0} °C}" FontSize="13"
+                                                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Width="64" TextAlignment="Right" />
+                                                <TextBlock Text="{ui:Tr NtThreshold}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Width="60" />
+                                                <Slider Minimum="50" Maximum="105" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                        Value="{Binding NotifyGpuTempC}" Margin="8,0" />
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding NotifyPower}">
+                                                <TextBlock Text="{ui:Tr NtOptPower}" FontSize="14" TextWrapping="Wrap" />
+                                            </CheckBox>
+                                            <DockPanel Margin="0,8,0,0" IsEnabled="{Binding NotifyPower}">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding NotifyPowerW, StringFormat={}{0} W}" FontSize="13"
+                                                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Width="64" TextAlignment="Right" />
+                                                <TextBlock Text="{ui:Tr NtThreshold}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Width="60" />
+                                                <Slider Minimum="10" Maximum="1000" TickFrequency="10" IsSnapToTickEnabled="True"
+                                                        Value="{Binding NotifyPowerW}" Margin="8,0" />
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <Button Style="{StaticResource FlatButton}" Content="{ui:Tr NtTest}" HorizontalAlignment="Left"
+                                            Margin="0,6,0,0" Click="NotifyTest_Click" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- ============ HISTORIA ============ -->
+                            <StackPanel Visibility="{Binding Tab, Converter={StaticResource EqVis}, ConverterParameter=history}">
+                                <TextBlock Text="{ui:Tr SetHistory}" Style="{StaticResource SettingsGroup}" />
+                                <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding HistoryEnabled}">
+                                    <StackPanel>
+                                        <TextBlock Text="{ui:Tr SetHistoryEnable}" FontSize="14" />
+                                        <TextBlock Style="{StaticResource Hint}" Text="{ui:Tr SetHistoryEnableHint}" />
+                                    </StackPanel>
+                                </CheckBox>
+
+                                <TextBlock Text="{ui:Tr SetHistoryKeep}" Style="{StaticResource SettingLabel}" />
+                                <WrapPanel IsEnabled="{Binding HistoryEnabled}">
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="Keep" Content="{ui:Tr Keep7}"
+                                                 IsChecked="{Binding HistoryDays, Converter={StaticResource Eq}, ConverterParameter=7}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="Keep" Content="{ui:Tr Keep30}"
+                                                 IsChecked="{Binding HistoryDays, Converter={StaticResource Eq}, ConverterParameter=30}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="Keep" Content="{ui:Tr Keep90}"
+                                                 IsChecked="{Binding HistoryDays, Converter={StaticResource Eq}, ConverterParameter=90}" />
+                                    <RadioButton Style="{StaticResource Segment}" GroupName="Keep" Content="{ui:Tr KeepAll}"
+                                                 IsChecked="{Binding HistoryDays, Converter={StaticResource Eq}, ConverterParameter=0}" />
+                                </WrapPanel>
+
+                                <WrapPanel Margin="0,18,0,0">
+                                    <Button Style="{StaticResource FlatButton}" Content="{ui:Tr HistOpenFolder}" Click="HistOpenFolder_Click" Margin="0,0,8,8" />
+                                    <Button Style="{StaticResource FlatButton}" Content="{ui:Tr HistDelete}" Click="HistDelete_Click" Margin="0,0,8,8" />
+                                </WrapPanel>
+                                <TextBlock x:Name="HistoryInfo" Style="{StaticResource Hint}" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+
+                    <Button Grid.Row="3" Content="{ui:Tr Done}" Style="{StaticResource FlatButton}" HorizontalAlignment="Right"
+                            Margin="26,12,26,20" Padding="22,8" Click="CloseSettings_Click" />
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

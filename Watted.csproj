@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+
+    <AssemblyName>Watted</AssemblyName>
+    <RootNamespace>Watted</RootNamespace>
+    <Product>Watted</Product>
+    <Authors>Maciej Adamczyk (KYOTO)</Authors>
+    <Company>Maciej Adamczyk (KYOTO)</Company>
+    <Copyright>© 2026 Maciej Adamczyk (KYOTO)</Copyright>
+    <Description>Watted – live PC power draw monitor</Description>
+    <Version>1.9.2</Version>
+
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\watted.ico</ApplicationIcon>
+
+    <!-- Bez wymogu instalowania .NET. Plik .exe NIE jest kompresowany: start bez rozpakowywania
+         ~150 MB do pamięci przy każdym uruchomieniu. Rozmiar pobierania zmniejsza kompresja
+         instalatora (LZMA2), więc setup i tak jest mniejszy niż przy skompresowanym .exe. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+    <!-- Biblioteki natywne WPF obok .exe, zamiast rozpakowywania do %TEMP% -->
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+
+    <!-- Mniej wątków i pamięci: aplikacja działa cały czas w tle -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <DebugType>embedded</DebugType>
+    <SatelliteResourceLanguages>en;pl</SatelliteResourceLanguages>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- WPF czyta ustawienia DPI z manifestu; ostrzeżenie dotyczy tylko WinForms -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 0.9.6 = najnowsza stabilna, używa sterownika PawnIO zamiast WinRing0 -->
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\watted.ico" />
+  </ItemGroup>
+
+</Project>
