@@ -1,0 +1,80 @@
+name: Build
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      SIGN_PFX: ${{ secrets.WATTED_SIGN_PFX_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Version
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like 'refs/tags/v*') { $v = $env:GITHUB_REF_NAME.Substring(1) }
+          else {
+            [xml]$p = Get-Content Watted.csproj
+            $v = @($p.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ })[0]
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      # Optional signing with your own certificate: add the repository secrets
+      #   WATTED_SIGN_PFX_BASE64 (base64-encoded .pfx file) and WATTED_SIGN_PASSWORD.
+      # Without the secrets the build works normally, just unsigned.
+      - name: Certificate (optional)
+        if: ${{ env.SIGN_PFX != '' }}
+        shell: pwsh
+        run: |
+          $path = Join-Path $env:RUNNER_TEMP 'sign.pfx'
+          [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:SIGN_PFX))
+          "WATTED_SIGN_PFX=$path" >> $env:GITHUB_ENV
+
+      - name: Build (exe, zip, setup)
+        shell: pwsh
+        env:
+          WATTED_SIGN_PASSWORD: ${{ secrets.WATTED_SIGN_PASSWORD }}
+        run: ./scripts/build.ps1 -Version ${{ steps.ver.outputs.version }}
+
+      - uses: actions/upload-artifact@v4
+        id: upload
+        with:
+          name: Watted-${{ steps.ver.outputs.version }}
+          path: dist/*
+
+      # ------------------------------------------------------------------------------------
+      # Free signing by SignPath Foundation (once the project is accepted - https://signpath.org/apply):
+      # uncomment the step below and add the SIGNPATH_API_TOKEN secret and your identifiers.
+      # ------------------------------------------------------------------------------------
+      # - name: SignPath signing
+      #   if: startsWith(github.ref, 'refs/tags/v')
+      #   uses: signpath/github-action-submit-signing-request@v1
+      #   with:
+      #     api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+      #     organization-id: 'SIGNPATH-ORGANIZATION-ID'
+      #     project-slug: 'Watted'
+      #     signing-policy-slug: 'release-signing'
+      #     github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      #     wait-for-completion: true
+      #     output-artifact-directory: 'dist-signed'
+
+      - name: GitHub release (v* tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
