@@ -17,6 +17,11 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/en-readings.png" width="49%" alt="Readings – live power draw of CPU, GPU and the rest of the system">
+  <img src="docs/screenshots/en-power.png" width="49%" alt="Power modes – Eco, Quiet, Balanced, Performance and the CPU power limit">
+</p>
+
 ---
 
 ## Contents

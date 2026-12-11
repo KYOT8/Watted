@@ -17,6 +17,11 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencja-MIT-blue" alt="Licencja MIT"></a>
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/pl-readings.png" width="49%" alt="Odczyty – pobór mocy procesora, grafiki i reszty systemu na żywo">
+  <img src="docs/screenshots/pl-power.png" width="49%" alt="Tryby mocy – Eko, Cichy, Zrównoważony, Wydajny">
+</p>
+
 ---
 
 ## Spis treści
