@@ -20,8 +20,8 @@ body:
     id: version
     attributes:
       label: Watted version / Wersja Watted
-      description: Shown at the bottom of the settings. / Widać ją na dole ustawień.
-      placeholder: e.g. 1.9.2
+      description: Shown under the name in the side menu. / Widać ją pod nazwą w menu z boku.
+      placeholder: e.g. 4.7.12
     validations:
       required: true
   - type: input

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Windows.Media;
 using Watted.Core;
 
 namespace Watted.UI
@@ -114,8 +113,8 @@ namespace Watted.UI
                     summaries.Add(HistoryRecorder.Summarize(from, rows));
 
                     var total = new HistoryChart.Line { Name = Loc.T("ChartTotal"), Color = ThemeManager.TotalColor, Dashed = true };
-                    var cpu = new HistoryChart.Line { Name = "CPU", Color = Color.FromRgb(0xFF, 0xB5, 0x47) };
-                    var gpu = new HistoryChart.Line { Name = "GPU", Color = Color.FromRgb(0x4C, 0xC2, 0xFF) };
+                    var cpu = new HistoryChart.Line { Name = "CPU", Color = ThemeManager.CpuColor };
+                    var gpu = new HistoryChart.Line { Name = "GPU", Color = ThemeManager.GpuColor };
                     foreach (var r in rows)
                     {
                         int i = r.Time.Hour * 60 + r.Time.Minute;

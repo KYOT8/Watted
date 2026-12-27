@@ -1,202 +1,153 @@
 <p align="center"><b>English</b> · <a href="README.pl.md">Polski</a></p>
 
-<p align="center"><img src="Assets/icon.png" width="104" alt="Watted"></p>
+<p align="center"><img src="Assets/icon.png" width="96" alt=""></p>
 
 <h1 align="center">Watted</h1>
 
 <p align="center">
-  <b>See how many watts your PC is drawing – live, component by component.</b><br>
-  CPU, every graphics card, laptop battery and Bluetooth devices in one simple window.
+  <b>Windows, tailored to you.</b><br>
+  The taskbar, Start menu, widgets and system panels in one consistent style,<br>
+  together with live hardware monitoring, power management, tests and system tools.
 </p>
 
 <p align="center">
-  <a href="https://github.com/KYOT8/Watted/releases/latest"><img src="https://img.shields.io/github/v/release/KYOT8/Watted?label=release&color=2ea043" alt="Release"></a>
-  <a href="https://github.com/KYOT8/Watted/releases"><img src="https://img.shields.io/github/downloads/KYOT8/Watted/total?label=downloads" alt="Downloads"></a>
-  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows" alt="Windows 10 | 11">
-  <img src="https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet" alt=".NET 8">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <a href="https://github.com/KYOT8/Watted/releases/latest"><img src="https://img.shields.io/github/v/release/KYOT8/Watted?label=version&color=EC7016" alt="Release"></a>
+  <a href="https://github.com/KYOT8/Watted/releases"><img src="https://img.shields.io/github/downloads/KYOT8/Watted/total?label=downloads&color=EC7016" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-333" alt="Windows 10 | 11">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-333" alt="MIT"></a>
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/en-readings.png" width="49%" alt="Readings – live power draw of CPU, GPU and the rest of the system">
-  <img src="docs/screenshots/en-power.png" width="49%" alt="Power modes – Eco, Quiet, Balanced, Performance and the CPU power limit">
-</p>
+<p align="center"><b><a href="https://github.com/KYOT8/Watted/releases/latest">Download for Windows</a></b></p>
 
----
+<p align="center"><img src="docs/screenshots/en/desktop.png" alt="Desktop with the Watted dock and widgets"></p>
 
-## Contents
+## Taskbar and Start menu
 
-- [Features](#features)
-- [Download and install](#download-and-install)
-- [Simple and expert mode](#simple-and-expert-mode)
-- [How it works](#how-it-works)
-- [Measurement accuracy](#measurement-accuracy)
-- [Privacy](#privacy)
-- [Building from source](#building-from-source)
-- [Author and license](#author)
+![Start menu arranged in Watted](docs/screenshots/en/start.png)
 
-## Features
+- **Taskbar shape:** standard, floating, island or dock, with the corner radius and gap you choose, on every monitor. It remains the real Windows taskbar, so icons, menus and thumbnails work as before
+- **Start button:** six ready-made marks, a letter or your own image
+- **Clock and tray:** network, volume, battery, ping, network speed, next event and notifications, in the order you choose
+- **Readings on the taskbar:** power draw, temperatures, load and battery level, including Bluetooth devices
+- **Icons and buttons:** icon alignment, button combining, badges, search, Task View, auto-hide and "End task" in the icon menu
+- **Start menu** arranged by dragging: order and visibility of its parts, size, position, corners, background and icon size. Five ready-made layouts, and the search window can share the same look
 
-### Readings
-- **CPU** – package power (and, when the sensor exists, cores and integrated graphics separately), temperature and load
-- **Every graphics card separately** – NVIDIA, AMD Radeon, Intel Arc and integrated graphics, including several at once (e.g. a laptop with iGPU + GeForce)
-- **Rest of the system** (display, storage, Wi-Fi…) – on a laptop running on battery, as an estimate: battery drain minus CPU and GPU
-- **Total power** shown in a big number at the top of the window
-- **Laptop battery** – health in % and Wh, cycle count, charge level, charge/discharge rate and estimated time
-- **Bluetooth device batteries** – mouse, keyboard, headset, gamepad; they disappear when the device disconnects
+## System panels
 
-Everything is detected automatically, without a list of supported models. When a sensor can't be read, Watted
-shows "no data" instead of zeros, and a desktop PC doesn't show a battery section at all.
+<table><tr>
+<td width="50%"><img src="docs/screenshots/en/quick.png" alt="Quick settings"></td>
+<td width="50%"><img src="docs/screenshots/en/calendar.png" alt="Calendar"></td>
+</tr></table>
 
-### Power modes
-- **Eco / Quiet / Balanced / Performance** – one click sets Windows: the power mode (also shown in Windows Settings), max processor performance and turbo. Works even on laptops where Windows offers a single power plan
-- **Automatic mode switching** when plugging in and unplugging (laptops)
-- **Screen and sleep** – when to turn off the display and put the PC to sleep
-- **CPU power limit in watts** (expert mode) – e.g. "no more than 25 W"; Watted enforces it every 250 ms
-- **Windows power plans** (expert mode) – switch plans, add hidden built-in plans and delete your own
+![Volume and brightness bar with the song that is playing](docs/screenshots/en/volume.png)
 
-### Taskbar
-- **Widget next to the clock** – the values you pick (total, CPU, GPU, temperatures, load, battery, Bluetooth devices with an icon) in your own order; fixed width, so nothing jumps around when numbers change. Color, size, bold, labels, separator, background, position, mouse dragging and hiding during full-screen games
-- **Tray icon** – a tile with the current watts, colored by load, with a tooltip
+- **Quick settings:** Wi-Fi networks, Bluetooth devices, sound output, volume, brightness, dark mode and power mode
+- **Calendar** with events from Google, Outlook, iCloud or any other iCal address, read-only
+- **Volume and brightness bar** in place of the Windows one, with the current song and music controls. The color, position and one of five animations are up to you
 
-### Statistics (optional, off by default)
-- Per-minute averages, daily, weekly and monthly charts, energy in kWh
-- On laptops: **battery health over time** (a battery wear chart)
-- CSV export formatted for Excel, keep data for 7 / 30 / 90 days or forever
+## Desktop
 
-### Notifications (optional)
-- Low Bluetooth device battery, low or fully charged laptop battery, high CPU and GPU temperature, high total power draw
-- Each type is enabled separately with its own threshold; a notification appears once when the threshold is crossed
-- Watted's own pop-up in the corner of the screen or a regular Windows notification
+![Desktop widgets](docs/screenshots/en/widgets.png)
 
-### Comfort
-- English and Polish, light / dark / system theme
-- Start with Windows, run in the background next to the clock, always-on-top window
-- Fast and lightweight – a sensor read usually takes a dozen or so milliseconds, about 0.5% CPU
+- **Widgets:** clock, calendar, weather, hardware, battery, note, countdown and photo
+- **Folders on the desktop:** Downloads or any other folder, up to eight widgets, with files dragged in and out
+- **Pinned:** your own list of files, folders and programs
+- **File shelf:** slides out at the taskbar when you drag a file and holds it until you need it somewhere else. It can also stay on the desktop as a widget
+- **Wallpaper and desktop icons,** with a preview of the fit
 
-## Download and install
+## Themes and sets
 
-1. Download **`Watted-Setup-x.y.z.exe`** from [Releases](https://github.com/KYOT8/Watted/releases/latest).
-2. Run it and click "Next".
+![Ready-made sets](docs/screenshots/en/sets.png)
 
-That's it – the installer contains the app (no need to install .NET) and the **PawnIO** driver needed to read
-CPU power and temperature. The default location is `C:\Program Files\Watted`; you get desktop and Start menu
-shortcuts, and the app can be uninstalled normally in *Settings → Apps*.
+- **Eight sets** in which the taskbar, Start menu, colors, wallpaper, widgets and volume bar match each other. One button restores the previous look
+- **Your own sets,** which can be saved, exported and imported
+- **Five styles** and any accent color, shared by the app and Windows
+- **Dark mode on a schedule,** transparency and system animations
 
-**Portable version:** `Watted-x.y.z-portable.zip` – unzip and run `Watted.exe`. If the driver is missing, the app
-shows an "Install automatically" button.
+## Screen and windows
 
-**Requirements:** Windows 10 (1809) or Windows 11, 64-bit. The app asks for administrator rights – without them
-Windows doesn't allow reading CPU sensors or changing power settings.
+- **OLED protection:** the taskbar and widgets shift by a few pixels every few minutes, and an idle screen turns black with a clock that changes position
+- **In-game overlay:** FPS counter, power draw, temperatures, load and battery, with nothing injected into the game
+- **Explorer and windows:** classic right-click menu, file extensions, hidden files, compact view, start folder, snap layouts
+
+## Your computer, live
+
+![Computer model with live readings](docs/screenshots/en/home.png)
+
+- **3D model** of your laptop or desktop, assembled from the detected components. Clicking a part shows all of its data and charts
+- **Power draw,** temperature and load of the processor and every graphics card, and the draw of the whole laptop on battery
+- **Drives:** SMART health, bad sectors, temperature, remaining life, data written and hours of use
+- **Battery:** health, cycle count, charging power and estimated time left, plus the battery level of Bluetooth devices
+- **Statistics:** daily, weekly and monthly charts, energy use in kWh, export to CSV
+- **Notifications** about temperature, battery, drives, fans and power draw, with your own thresholds
+
+## Power
+
+- **Modes:** Eco, Quiet, Balanced and Performance, switched automatically when you plug in the charger
+- **Processor power limit** in watts
+- **App rules:** a chosen mode turns on together with a program and off when it closes
+- **Detailed settings:** processor performance, turbo, energy preference, Windows power plans, screen and sleep timers
+
+## Tests
+
+![Stability test](docs/screenshots/en/tests.png)
+
+- **Stability** of the processor, memory and graphics card, with every result verified and a stop at the temperature you set
+- **Performance** of the processor (including each core separately), RAM, graphics card and drives, compared with similar hardware
+- **Monitor:** dead pixels, backlight uniformity, gradients and motion blur
+- **Keyboard and mouse, sound and microphone, battery**
+- **Hardware report** as HTML, PDF or text
+
+## Tools
+
+![Privacy settings](docs/screenshots/en/tools.png)
+
+- **Startup programs,** with their measured effect on boot time
+- **Right-click menu:** hide the entries you don't need
+- **Privacy:** 16 settings, including ads, suggestions, Recall, Copilot and diagnostic data
+- **Cleanup** with a preview, **disk space** and **duplicates** found by content
+- **Windows app removal** and **program updates** through winget
+- **Internet:** speed test, ping with packet loss, DNS comparison and switching, connection details
+
+Tests and Tools are separate modules. You can select them in the installer or add them later.
+
+**[Detailed description of all features](docs/features.md)**
+
+## Installation
+
+1. Download **`Watted-Setup-x.y.z.exe`** from [Releases](https://github.com/KYOT8/Watted/releases/latest)
+2. Run the installer and select the components
+
+A portable version, `Watted-x.y.z-portable.zip`, is also available. Watted is free of charge.
+
+**Requirements:** Windows 10 (1809) or Windows 11, 64-bit. The dock, the island, the Start menu and Watted's own clock and panels require Windows 11 on an Intel or AMD processor.
 
 > [!NOTE]
-> The files are not digitally signed yet, so Windows SmartScreen may show a warning
-> ("More info" → "Run anyway"). On PCs with Smart App Control turned on, the installer may be blocked.
-> Signing is in progress – see [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+> The files are not digitally signed yet, so Windows may show a warning. Select "More info", then "Run anyway".
 
-## Simple and expert mode
+## Good to know
 
-The **Simple / Expert** switch is in the top right corner, under the settings button.
-
-| | Simple | Expert |
-|---|---|---|
-| Readings, battery, devices | ✓ | ✓ |
-| Chart of the last minutes | – | ✓ |
-| Eco / Quiet / Balanced / Performance modes | ✓ | ✓ |
-| Max processor performance, turbo on/off | ✓ | ✓ |
-| CPU power limit in watts | – | ✓ |
-| Min processor performance, turbo variants, energy preference (EPP) | – | ✓ |
-| Windows power plan list | – | ✓ |
-
-**How does the watt limit work?** Windows has no "max X W" setting, so every 250 ms Watted compares the CPU's
-power draw with the limit and adjusts its max performance on the fly (a proportional controller). The range
-adapts to the hardware: from 10 W on laptops and 30 W on desktops, up to at least 150 / 400 W, and higher for
-more powerful CPUs. The limit works while Watted is running – when the app closes, the previous settings are
-restored. A limit set in the BIOS (PL1/PPT, ECO mode) is more precise; Watted's advantage is that you can change
-it instantly, without a restart.
-
-## How it works
-
-Watted is a native Windows app written in **C# / .NET 8 (WPF)**. The main building blocks:
-
-| Area | Solution |
-|---|---|
-| CPU / GPU power, temperature and load | [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) – RAPL (Intel), SMU (AMD) and graphics driver sensors |
-| Access to CPU registers | The [PawnIO](https://pawnio.eu) driver (a modern, signed successor to WinRing0) |
-| Laptop battery | `IOCTL_BATTERY_*` via SetupAPI, with a WMI `root\wmi` fallback, plus `GetSystemPowerStatus` |
-| Bluetooth device batteries | PnP device properties (`DEVPKEY` battery level and connection state), read every 5 s |
-| Power modes and plans | `powrprof.dll`: `PowerSetActiveScheme`, `PowerRead/WriteAC/DCValueIndex`, `PowerSetUserConfiguredAC/DCPowerMode` (Windows 11 power mode), `PowerSetActiveOverlayScheme` (older versions) |
-| Taskbar widget | A transparent WPF window attached to the taskbar (`Shell_TrayWnd`), `SHAppBarMessage`, full-screen game detection (`SetWinEventHook`) |
-| Tray icon and notifications | `NotifyIcon` (Windows Forms) with a drawn icon, a custom WPF notification pop-up |
-| Start with Windows | A Task Scheduler task (starts elevated without a UAC prompt, also on battery) |
-| Statistics | Local CSV files in `%AppData%\Watted\history` |
-| Installer | [Inno Setup 6](https://jrsoftware.org/isinfo.php) – also installs PawnIO; uninstalling is handled by Watted itself (`Watted.exe --uninstall`), because the Inno uninstaller can be blocked by Smart App Control |
-| Builds and releases | PowerShell (`scripts/build.ps1`) and GitHub Actions – a `v*` tag builds the installer, the portable version and a release |
-
-The app is published as a single `Watted.exe` (self-contained, no .NET install needed) without file compression –
-so it starts fast, while the download size is reduced by the installer's LZMA2 compression.
-
-## Measurement accuracy
-
-- CPU and GPU power comes from the chips' own sensors. It measures the chip, not the wall socket – the power
-  supply, motherboard, RAM, drives and fans are not included.
-- On a desktop, "Total" is CPU + GPU. On a laptop running on battery, it's the real power drawn by the whole
-  computer from the battery.
-- Some batteries update their reading only every few seconds, so "rest of the system" may lag behind.
+- **Changes to the look are reversible.** When Watted closes, the taskbar and Start menu return to the Windows look, and one button restores the changed system settings, also during uninstallation
+- **Windows files stay untouched**
+- **Low overhead.** Readings, widgets and animations slow down or stop when they are not visible
+- **Administrator rights** are required to read the processor's sensors and change power settings
+- **Languages:** English and Polish
+- **Updates** are installed from within the app
 
 ## Privacy
 
-Watted doesn't collect or send any data – no ads, no telemetry. It connects to the internet only when you click
-"Install automatically" for the PawnIO driver. Settings and statistics stay on your disk in `%AppData%\Watted`.
+Watted does not collect data and has no telemetry. It connects to the internet to check for a new version and for features you turn on yourself, such as weather or the speed test. [Details](docs/privacy.md)
 
-## Building from source
+## For developers
 
-All you need is Windows 10/11 and PowerShell – the script installs the .NET 8 SDK and Inno Setup if they're missing:
+C# and .NET 8 (WPF), with two small C++ components for the taskbar and file dragging. [How it works](docs/how-it-works.md) · [Building from source](docs/building.md) · [Changelog](CHANGELOG.md)
 
-```powershell
-git clone https://github.com/KYOT8/Watted.git
-cd Watted
-powershell -ExecutionPolicy Bypass -File scripts\build.ps1
-```
-
-The output goes to `dist\`: the installer `Watted-Setup-x.y.z.exe` and the portable `.zip`.
-The app alone, without the installer: `build.bat`.
-
-**New release:** change `<Version>` in `Watted.csproj`, then `git tag v1.9.3 && git push --tags` –
-GitHub Actions builds everything and publishes the files under Releases.
-
-### Project structure
-
-```
-Core/        sensors (LibreHardwareMonitor), battery, Bluetooth devices, power plans,
-             statistics, notifications, autostart, PawnIO, uninstaller, PL/EN texts
-UI/          view models, charts, taskbar widget, tray icon, power modes, themes
-installer/   Inno Setup script
-scripts/     build.ps1 – full build (exe, zip, installer, optional signing)
-.github/     GitHub Actions and issue templates
-```
-
-### Code signing
-
-`scripts\build.ps1` signs `Watted.exe`, the installer and the uninstaller when you provide a certificate
-(`-SignThumbprint`, or `-SignPfx` + `-SignPassword`). In GitHub Actions this uses repository secrets; a step for
-free signing by [SignPath Foundation](https://signpath.org) for open-source projects is prepared as well.
-Details: [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
-
-## Reporting issues
-
-Something doesn't work or you have an idea? Open an [issue](https://github.com/KYOT8/Watted/issues/new/choose).
-For bugs, the `%AppData%\Watted\watted.log` file and your CPU, GPU and laptop model help a lot.
+Bugs and suggestions can be reported in [Issues](https://github.com/KYOT8/Watted/issues/new/choose).
 
 ## Author
 
-**Maciej Adamczyk (KYOTO)** – idea, design and development.
+**Maciej Adamczyk (KYOTO)**
 
-## Acknowledgements
+Sensor readings use [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) and the [PawnIO](https://pawnio.eu) driver. [All components](THIRD-PARTY-NOTICES.md)
 
-Watted builds on the work of other open-source projects – above all LibreHardwareMonitor and the PawnIO driver.
-The full list of components and their licenses: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-
-## License
-
-MIT © 2026 Maciej Adamczyk (KYOTO) – see [LICENSE](LICENSE).
+[MIT](LICENSE) © 2026 Maciej Adamczyk (KYOTO)

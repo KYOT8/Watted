@@ -17,6 +17,8 @@ namespace Watted.Core
     {
         public const string DownloadUrl = "https://github.com/namazso/PawnIO.Setup/releases/latest/download/PawnIO_setup.exe";
         private const string FileName = "PawnIO_setup.exe";
+        /// <summary>Kod instalatora PawnIO: gotowe, ale potrzebne ponowne uruchomienie komputera.</summary>
+        internal const int RestartNeeded = 3010;
 
         public static async Task<(bool ok, string message)> InstallAsync(IProgress<string>? progress = null)
         {
@@ -52,17 +54,19 @@ namespace Watted.Core
                     UseShellExecute = false,
                     CreateNoWindow = true,
                 };
+                bool restart = false;
                 using (var p = Process.Start(psi))
                 {
                     if (p == null) return (false, Loc.T("PawnStartFail"));
                     await p.WaitForExitAsync().ConfigureAwait(false);
                     Log.Write($"PawnIO setup exit code: {p.ExitCode}");
+                    restart = p.ExitCode == RestartNeeded;
                 }
 
                 if (downloaded) { try { File.Delete(setup); } catch { } }
 
                 return SystemChecks.IsPawnIoInstalled()
-                    ? (true, Loc.T("PawnOk"))
+                    ? (true, Loc.T(restart ? "PawnOkRestart" : "PawnOk"))
                     : (false, Loc.T("PawnNotVisible"));
             }
             catch (Exception ex)

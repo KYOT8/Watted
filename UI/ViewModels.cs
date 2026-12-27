@@ -47,46 +47,37 @@ namespace Watted.UI
         }
     }
 
-    public sealed class DetailVM : ObservableObject
-    {
-        private string _label = "";
-        private string _value = "";
-        public string Label { get => _label; set => Set(ref _label, value); }
-        public string Value { get => _value; set => Set(ref _value, value); }
-    }
-
     public sealed class ComponentVM : ObservableObject
     {
-        public ComponentVM(string id, Color color)
+        public ComponentVM(string id, ComponentKind kind, Color color)
         {
             Id = id;
-            Color = color;
-            Brush = new SolidColorBrush(color);
-            Brush.Freeze();
+            Kind = kind;
+            SetColor(color);
         }
 
         public string Id { get; }
-        public Color Color { get; }
-        public SolidColorBrush Brush { get; }
-        public ObservableCollection<DetailVM> Details { get; } = new();
+        public ComponentKind Kind { get; }
+        public Color Color { get; private set; }
+        private SolidColorBrush _brush = Brushes.Gray;
+        public SolidColorBrush Brush { get => _brush; private set => Set(ref _brush, value); }
 
-        private string _typeLabel = "", _name = "", _wattsNumber = "", _tempText = "", _loadText = "";
+        public void SetColor(Color color)
+        {
+            if (Color == color) return;
+            Color = color;
+            var b = new SolidColorBrush(color);
+            b.Freeze();
+            Brush = b;
+        }
+
+        private string _typeLabel = "", _name = "", _wattsNumber = "";
         private string? _note;
-        private bool _hasWatts, _isEstimate, _showTempLoad = true;
+        private bool _hasWatts;
 
         public string TypeLabel { get => _typeLabel; set => Set(ref _typeLabel, value); }
         public string Name { get => _name; set => Set(ref _name, value); }
         public string WattsNumber { get => _wattsNumber; set => Set(ref _wattsNumber, value); }
-        public string TempText { get => _tempText; set => Set(ref _tempText, value); }
-        public string LoadText { get => _loadText; set => Set(ref _loadText, value); }
-        public bool IsEstimate { get => _isEstimate; set => Set(ref _isEstimate, value); }
-        public bool ShowTempLoad { get => _showTempLoad; set => Set(ref _showTempLoad, value); }
-
-        // Pole jest widoczne, jeśli choć raz miało wartość - czujnik, którego komputer
-        // w ogóle nie ma, nie zajmuje miejsca na karcie (a chwilowy brak nie powoduje migania).
-        private bool _showTemp, _showLoad;
-        public bool ShowTemp { get => _showTemp; private set => Set(ref _showTemp, value); }
-        public bool ShowLoad { get => _showLoad; private set => Set(ref _showLoad, value); }
 
         public string? Note
         {
@@ -95,39 +86,15 @@ namespace Watted.UI
         }
         public bool HasNote => !string.IsNullOrEmpty(_note);
 
-        public bool HasWatts
-        {
-            get => _hasWatts;
-            set { if (Set(ref _hasWatts, value)) Raise(nameof(NoWatts)); }
-        }
-        public bool NoWatts => !_hasWatts;
-
-        private bool _hasDetails;
-        public bool HasDetails { get => _hasDetails; private set => Set(ref _hasDetails, value); }
+        public bool HasWatts { get => _hasWatts; private set => Set(ref _hasWatts, value); }
 
         public void Update(ComponentReading r)
         {
-            TypeLabel = r.TypeLabel.ToUpper(Fmt.Pl);
+            TypeLabel = r.TypeLabel;
             Name = r.Name;
             HasWatts = r.Watts.HasValue;
             WattsNumber = r.Watts.HasValue ? Fmt.Watts(r.Watts.Value) : "";
-            IsEstimate = r.IsEstimate;
-            if (r.TemperatureC.HasValue) ShowTemp = true;
-            if (r.LoadPercent.HasValue) ShowLoad = true;
-            ShowTempLoad = r.Kind != ComponentKind.Rest && (ShowTemp || ShowLoad);
-            TempText = Fmt.Temp(r.TemperatureC);
-            LoadText = Fmt.Load(r.LoadPercent);
             Note = r.Note;
-
-            // aktualizacja szczegółów w miejscu (bez migania)
-            while (Details.Count > r.Details.Count) Details.RemoveAt(Details.Count - 1);
-            for (int i = 0; i < r.Details.Count; i++)
-            {
-                if (i >= Details.Count) Details.Add(new DetailVM());
-                Details[i].Label = r.Details[i].Label;
-                Details[i].Value = Fmt.WattsUnit(r.Details[i].Watts);
-            }
-            HasDetails = Details.Count > 0;
         }
     }
 
@@ -146,7 +113,7 @@ namespace Watted.UI
         public void Update(PeripheralReading r)
         {
             Name = r.Name;
-            Glyph = TaskbarWidget.DeviceGlyph(r.Kind);
+            Glyph = WidgetRenderer.DeviceGlyph(r.Kind);
             Percent = r.Percent;
             PercentText = r.Percent.ToString("0", Fmt.Pl) + " %";
         }
@@ -177,8 +144,6 @@ namespace Watted.UI
         public bool HasCycles { get => _hasCycles; private set => Set(ref _hasCycles, value); }
         public bool HasCharge { get => _hasCharge; private set => Set(ref _hasCharge, value); }
         public bool HasTime { get => _hasTime; private set => Set(ref _hasTime, value); }
-
-        public int VisibleTiles => 1 + (HasHealth ? 1 : 0) + (HasCycles ? 1 : 0) + (HasCharge ? 1 : 0) + (HasTime ? 1 : 0);
 
         public void Update(BatteryReading b)
         {
@@ -221,43 +186,35 @@ namespace Watted.UI
                 PowerText = "0 W";
             }
 
-            TimeLabel = b.TimeLabel.ToUpper(Fmt.Pl);
+            TimeLabel = b.TimeLabel;
             TimeText = (b.IsDischarging || b.IsCharging) ? Fmt.Duration(b.TimeEstimate) : "—";
-            Raise(nameof(VisibleTiles));
         }
+    }
+
+    /// <summary>Wpis w dzienniku zdarzeń tej sesji.</summary>
+    public sealed class EventVM
+    {
+        public EventVM(string text) { Text = text; TimeText = DateTime.Now.ToString("HH:mm:ss", Fmt.Pl); }
+        public string TimeText { get; }
+        public string Text { get; }
     }
 
     public sealed class MainViewModel : ObservableObject
     {
-        private static readonly Color CpuColor = Color.FromRgb(0xFF, 0xB5, 0x47);
-        private static readonly Color RestColor = Color.FromRgb(0x94, 0xA3, 0xB8);
         private static Color TotalColor => ThemeManager.TotalColor;
-        private static readonly Color[] GpuPalette =
-        {
-            Color.FromRgb(0x4C, 0xC2, 0xFF),
-            Color.FromRgb(0xB7, 0x94, 0xF6),
-            Color.FromRgb(0x4A, 0xDE, 0x80),
-            Color.FromRgb(0xF4, 0x72, 0xB6),
-            Color.FromRgb(0x22, 0xD3, 0xEE),
-            Color.FromRgb(0xFA, 0xCC, 0x15),
-        };
-        private static readonly Color[] CpuPalette =
-        {
-            CpuColor,
-            Color.FromRgb(0xFB, 0x92, 0x3C),
-        };
 
         private readonly Dictionary<string, ComponentVM> _byId = new();
         private int _gpuColorIdx, _cpuColorIdx;
 
         public ObservableCollection<ComponentVM> Components { get; } = new();
         public BatteryVM Battery { get; } = new();
+        /// <summary>Zdrowie dysków (SMART) - odświeżane w tle co kilka minut.</summary>
+        public DrivesVM Drives { get; } = new();
         public PowerChart? Chart { get; set; }
 
         private string _totalNumber = "", _totalLabel = "", _trayText = "Watted";
-        private bool _hasTotal, _hasBattery, _isLoading = true, _showPawnIo, _showAdmin, _showError, _isSettingsOpen;
+        private bool _hasTotal, _hasBattery, _isLoading = true, _showPawnIo, _showAdmin, _showError;
         private string _errorText = "";
-        private int _columns = 3;
 
         public string TotalNumber { get => _totalNumber; set => Set(ref _totalNumber, value); }
         public string TotalLabel { get => _totalLabel; set => Set(ref _totalLabel, value); }
@@ -269,7 +226,6 @@ namespace Watted.UI
         public bool ShowAdminBanner { get => _showAdmin; set => Set(ref _showAdmin, value); }
         public bool ShowErrorBanner { get => _showError; set => Set(ref _showError, value); }
         public string ErrorText { get => _errorText; set => Set(ref _errorText, value); }
-        public bool IsSettingsOpen { get => _isSettingsOpen; set => Set(ref _isSettingsOpen, value); }
         public string TrayText { get => _trayText; private set => Set(ref _trayText, value); }
 
         private bool _pawnIoBusy;
@@ -278,11 +234,13 @@ namespace Watted.UI
         public bool PawnIoIdle => !_pawnIoBusy;
         public string PawnIoStatus { get => _pawnIoStatus; set => Set(ref _pawnIoStatus, value); }
 
-        /// <summary>Liczba kolumn kart (zależna od szerokości okna).</summary>
-        public int Columns { get => _columns; set => Set(ref _columns, Math.Max(1, value)); }
+        /// <summary>Pierwszy ekran: model komputera i szczegóły części (tworzy go MainWindow, gdy zna ustawienia).</summary>
+        public HardwareVM? Hardware { get; set; }
 
-        private int _batteryColumns = 5;
-        public int BatteryColumns { get => _batteryColumns; set => Set(ref _batteryColumns, Math.Max(1, value)); }
+        public SpecsVM Specs { get; } = new();
+        public PersonalizeVM? Personalize { get; set; }
+
+        public string VersionText { get; } = "v" + UpdateChecker.Current.ToString(3);
 
         private string _chartTitle = "";
         public string ChartTitle { get => _chartTitle; set => Set(ref _chartTitle, value); }
@@ -291,6 +249,37 @@ namespace Watted.UI
         public SettingsVM? Settings { get; set; }
 
         public HistoryVM History { get; } = new();
+
+        // --- nowa wersja na GitHubie
+        private bool _updateAvailable;
+        private string _updateText = "", _updateUrl = "", _updateTag = "";
+        public bool UpdateAvailable { get => _updateAvailable; set => Set(ref _updateAvailable, value); }
+        public string UpdateText { get => _updateText; set => Set(ref _updateText, value); }
+        public string UpdateUrl { get => _updateUrl; set => Set(ref _updateUrl, value); }
+        public string UpdateTag { get => _updateTag; set => Set(ref _updateTag, value); }
+        /// <summary>Wydanie ma instalator - można zaktualizować z programu.</summary>
+        private bool _updateCanInstall, _updateBusy;
+        private string _updateProgress = "";
+        public bool UpdateCanInstall { get => _updateCanInstall; set { if (Set(ref _updateCanInstall, value)) Raise(nameof(UpdateCannotInstall)); } }
+        public bool UpdateCannotInstall => !_updateCanInstall;
+        public bool UpdateBusy { get => _updateBusy; set { if (Set(ref _updateBusy, value)) Raise(nameof(UpdateIdle)); } }
+        public bool UpdateIdle => !_updateBusy;
+        public string UpdateProgress { get => _updateProgress; set => Set(ref _updateProgress, value); }
+
+        /// <summary>Dziennik zdarzeń tej sesji (najnowsze na górze, tylko w pamięci).</summary>
+        public ObservableCollection<EventVM> Events { get; } = new();
+        public bool HasEvents => Events.Count > 0;
+
+        public void AddEvent(string text)
+        {
+            Events.Insert(0, new EventVM(text));
+            while (Events.Count > 60) Events.RemoveAt(Events.Count - 1);
+            Raise(nameof(HasEvents));
+        }
+
+
+
+
 
         public ObservableCollection<PeripheralVM> Peripherals { get; } = new();
         private bool _hasPeripherals;
@@ -309,28 +298,98 @@ namespace Watted.UI
             HasPeripherals = Peripherals.Count > 0;
         }
 
-        /// <summary>Widok główny: "live", "power" albo "history".</summary>
-        private string _viewTab = "live";
+        /// <summary>Strona: "home", "power", "personalize" (Wygląd), "history", "tests", "tools" albo "settings".</summary>
+        private string _viewTab = "home";
+        private string _lookTab = "sets";
+        /// <summary>
+        /// Dział strony Wygląd, ułożone według miejsca na ekranie. Motyw: sets (gotowe zestawy), app (styl i kolory). Pasek zadań: taskbar (kształt),
+        /// buttons (ikony i przyciski), tray (zegar i zasobnik), bar (odczyty Watted), shelf (półka na pliki). Start i pulpit: start, wall (tapeta i ikony),
+        /// desk (widżety). Ekran: sound (głośność i jasność), overlay (nakładka), oled. Okna: explorer (okna i pliki), window (okno Watted).
+        /// </summary>
+        public static readonly string[] LookTabs = { "sets", "app", "taskbar", "buttons", "tray", "bar", "shelf", "start", "wall", "desk", "sound", "overlay", "oled", "explorer", "window" };
+        public string LookTab
+        {
+            get => _lookTab;
+            set { if (Set(ref _lookTab, LookTabs.Contains(value) ? value : "sets")) Raise(nameof(UnsavedBar)); }
+        }
+
         public string ViewTab
         {
             get => _viewTab;
             set
             {
+                if (value is not ("home" or "power" or "personalize" or "history" or "tests" or "tools" or "settings")) value = "home";
                 if (!Set(ref _viewTab, value)) return;
-                Raise(nameof(IsLiveView));
+                Raise(nameof(IsHomeView));
                 Raise(nameof(IsHistoryView));
                 Raise(nameof(IsPowerView));
+                Raise(nameof(IsPersonalizeView));
+                Raise(nameof(IsSettingsView));
+                Raise(nameof(IsTestsView));
+                Raise(nameof(IsToolsView));
+                Raise(nameof(PageTitle));
             }
         }
-        public bool IsLiveView => _viewTab is not ("history" or "power");
+        public bool IsHomeView => _viewTab == "home";
         public bool IsHistoryView => _viewTab == "history";
         public bool IsPowerView => _viewTab == "power";
+        public bool IsPersonalizeView => _viewTab == "personalize";
+        public bool IsSettingsView => _viewTab == "settings";
+        public bool IsTestsView => _viewTab == "tests";
+        public bool IsToolsView => _viewTab == "tools";
+
+        // --- niezapisane zmiany (pasek "Zapisz / Cofnij" na stronie Wygląd)
+        private bool _personalizeUnsaved;
+        public bool PersonalizeUnsaved { get => _personalizeUnsaved; set { if (Set(ref _personalizeUnsaved, value)) Raise(nameof(UnsavedBar)); } }
+        /// <summary>Pasek "Zapisz" na dole strony; edytor menu Start ma własny przycisk, bo pasek zasłaniałby opcje.</summary>
+        public bool UnsavedBar => _personalizeUnsaved && _lookTab != "start";
+
+        public string PageTitle => _viewTab == "home" && Specs.ComputerName.Length > 0 ? Specs.ComputerName : Loc.T(_viewTab switch
+        {
+            "power" => "NavPower",
+            "personalize" => "NavPersonalize",
+            "history" => "NavStats",
+            "tests" => "NavTests",
+            "tools" => "NavTools",
+            "settings" => "NavSettings",
+            _ => "NavHome",
+        });
+
+        /// <summary>Po zmianie języka.</summary>
+        public void RaisePageTexts()
+        {
+            Raise(nameof(PageTitle));
+        }
 
         /// <summary>Zakładka Zasilanie (tworzy ją MainWindow).</summary>
         public PowerVM? Power { get; set; }
 
+        /// <summary>Zakładki z modułów (tworzy je MainWindow): widok modułu albo karta z propozycją pobrania.</summary>
+        public ModuleSlotVM? TestsSlot { get; set; }
+        public ModuleSlotVM? ToolsSlot { get; set; }
+        /// <summary>Lista modułów w Ustawieniach → Zaawansowane.</summary>
+        public System.Collections.Generic.IReadOnlyList<ModuleSlotVM> Modules { get; set; } = System.Array.Empty<ModuleSlotVM>();
+
         /// <summary>Po zmianie motywu: kolor linii "Łącznie" musi być czytelny na nowym tle.</summary>
-        public void OnThemeChanged() => Chart?.SetSeriesColor("total", TotalColor);
+        private static Color ColorOf(ComponentKind kind, int index) => kind switch
+        {
+            ComponentKind.Cpu => ThemeManager.CpuShade(index),
+            ComponentKind.Rest => ThemeManager.RestColor,
+            _ => ThemeManager.GpuShade(index),
+        };
+
+        /// <summary>Nowy styl albo akcent: kolory podzespołów na kartach, w pierścieniu i na wykresie.</summary>
+        public void OnThemeChanged()
+        {
+            Chart?.SetSeriesColor("total", TotalColor);
+            int cpu = 0, gpu = 0;
+            foreach (var c in Components)
+            {
+                var color = ColorOf(c.Kind, c.Kind == ComponentKind.Cpu ? cpu++ : c.Kind == ComponentKind.Rest ? 0 : gpu++);
+                c.SetColor(color);
+                Chart?.SetSeriesColor(c.Id, color);
+            }
+        }
 
         public bool PawnIoInstalled { get; set; } = true;
 
@@ -367,8 +426,10 @@ namespace Watted.UI
                 }
                 if (snap.TotalWatts.HasValue) Chart.GetOrAdd("total", Loc.T("ChartTotal"), TotalColor, dashed: true);
                 values["total"] = snap.TotalWatts;
-                Chart.Push(values, redraw: render);
+                Chart.Push(values, redraw: render, steps: snap.Steps(Settings?.RefreshSeconds ?? 1), gap: snap.AfterGap);
             }
+
+            Hardware?.Record(snap);
 
             // --- podpowiedź ikony w zasobniku
             TrayText = BuildTrayText(snap);
@@ -390,6 +451,7 @@ namespace Watted.UI
                 vm.Update(r);
                 wanted.Add(vm);
             }
+            Specs.Tick();
 
             if (!wanted.SequenceEqual(Components))
             {
@@ -409,8 +471,11 @@ namespace Watted.UI
             // --- urządzenia Bluetooth
             UpdatePeripherals(snap.Peripherals);
 
+            if (IsHomeView) Hardware?.Update(snap);
+
             // --- komunikaty
-            ShowPawnIoBanner = (!PawnIoInstalled && snap.CpuPowerMissing && _ticks > 2) || PawnIoBusy;
+            // pobór może przyjść z licznika Windows, ale temperatura i taktowanie i tak potrzebują sterownika
+            ShowPawnIoBanner = (!PawnIoInstalled && (snap.CpuPowerMissing || snap.CpuSensorsLimited) && _ticks > 2) || PawnIoBusy;
             ShowErrorBanner = !string.IsNullOrEmpty(snap.HardwareError);
             ErrorText = snap.HardwareError != null ? Loc.T("SensorInitError") + snap.HardwareError : "";
         }
@@ -419,7 +484,7 @@ namespace Watted.UI
         {
             if (!_byId.TryGetValue(r.Id, out var vm))
             {
-                vm = new ComponentVM(r.Id, PickColor(r));
+                vm = new ComponentVM(r.Id, r.Kind, PickColor(r));
                 _byId[r.Id] = vm;
             }
             return vm;
@@ -427,9 +492,9 @@ namespace Watted.UI
 
         private Color PickColor(ComponentReading r) => r.Kind switch
         {
-            ComponentKind.Cpu => CpuPalette[_cpuColorIdx++ % CpuPalette.Length],
-            ComponentKind.Rest => RestColor,
-            _ => GpuPalette[_gpuColorIdx++ % GpuPalette.Length],
+            ComponentKind.Cpu => ColorOf(r.Kind, _cpuColorIdx++),
+            ComponentKind.Rest => ColorOf(r.Kind, 0),
+            _ => ColorOf(r.Kind, _gpuColorIdx++),
         };
 
         private static string ShortName(ComponentReading r) => r.Kind switch

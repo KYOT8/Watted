@@ -18,12 +18,18 @@ namespace Watted.UI
         private readonly Icon _logo;
         private IntPtr _numberHandle;   // HICON narysowanej ikony - trzeba go zwolnić
         private Icon? _numberIcon;
-        private string? _shownText;
         private bool _lightTaskbar;
 
-        private readonly WinForms.ToolStripMenuItem _menuShow, _menuExit;
-
         public event Action? ShowRequested;
+        /// <summary>Wybór trybu mocy z menu ("eco", "quiet", "balanced", "performance").</summary>
+        public event Action<string>? ProfileRequested;
+        public event Action? WidgetToggleRequested;
+        public event Action? OverlayToggleRequested;
+        /// <summary>Szybka akcja: "screenoff", "lock", "sleep", "hibernate".</summary>
+        public event Action<string>? ActionRequested;
+
+        /// <summary>Stan do zaznaczeń w menu: bieżący tryb, widżet włączony, nakładka włączona.</summary>
+        public Func<(string Profile, bool Widget, bool Overlay)>? StateProvider;
         /// <summary>Powiadomienie zniknęło (kliknięte, zamknięte lub minął czas).</summary>
         public event Action? BalloonDone;
         public event Action? ExitRequested;
@@ -39,13 +45,7 @@ namespace Watted.UI
                 Icon = _logo,
             };
 
-            var menu = new WinForms.ContextMenuStrip();
-            _menuShow = new WinForms.ToolStripMenuItem(Loc.T("TrayShow"), null, (_, _) => ShowRequested?.Invoke());
-            _menuExit = new WinForms.ToolStripMenuItem(Loc.T("TrayExit"), null, (_, _) => ExitRequested?.Invoke());
-            menu.Items.Add(_menuShow);
-            menu.Items.Add(new WinForms.ToolStripSeparator());
-            menu.Items.Add(_menuExit);
-            _icon.ContextMenuStrip = menu;
+            BuildMenu();
             Loc.Changed += OnLanguageChanged;
 
             _icon.BalloonTipClicked += (_, _) => { ShowRequested?.Invoke(); BalloonDone?.Invoke(); };
@@ -110,7 +110,6 @@ namespace Watted.UI
                     {
                         _icon.Icon = _logo;
                         _shownKey = null;
-                        _shownText = null;
                         FreeNumberIcon();
                     }
                     return;
@@ -120,7 +119,7 @@ namespace Watted.UI
                 Color? bg = style switch
                 {
                     "plain" => null,
-                    "accent" => Color.FromArgb(0xFB, 0xBF, 0x24),
+                    "accent" => AccentGdi(),
                     _ => LevelColor(loadPercent),
                 };
                 string key = $"{text}|{bg?.ToArgb()}|{_lightTaskbar}";
@@ -132,7 +131,6 @@ namespace Watted.UI
                 (_numberIcon, _numberHandle) = DrawNumber(text, bg, _lightTaskbar);
                 _icon.Icon = _numberIcon;
                 _shownKey = key;
-                _shownText = text;
 
                 old?.Dispose();
                 if (oldHandle != IntPtr.Zero) DestroyIcon(oldHandle);
@@ -158,10 +156,76 @@ namespace Watted.UI
             return Color.FromArgb(0xF8, 0x71, 0x71);
         }
 
+        private WinForms.ToolStripMenuItem? _menuWidget, _menuOverlay;
+        private readonly System.Collections.Generic.List<(string Key, WinForms.ToolStripMenuItem Item)> _menuProfiles = new();
+
+        /// <summary>Menu prawego przycisku: okno, tryby mocy, widżet, nakładka, szybkie akcje, zamknięcie.</summary>
+        private void BuildMenu()
+        {
+            var old = _icon.ContextMenuStrip;
+            var menu = new WinForms.ContextMenuStrip();
+            _menuProfiles.Clear();
+
+            var show = new WinForms.ToolStripMenuItem(Loc.T("TrayShow"), null, (_, _) => ShowRequested?.Invoke());
+            show.Font = new Font(show.Font, FontStyle.Bold);
+            menu.Items.Add(show);
+            menu.Items.Add(new WinForms.ToolStripSeparator());
+
+            var modes = new WinForms.ToolStripMenuItem(Loc.T("TrayModes"));
+            foreach (var key in new[] { "eco", "quiet", "balanced", "performance" })
+            {
+                var k = key;
+                var item = new WinForms.ToolStripMenuItem(Loc.T("Pf_" + k), null, (_, _) => ProfileRequested?.Invoke(k));
+                _menuProfiles.Add((k, item));
+                modes.DropDownItems.Add(item);
+            }
+            menu.Items.Add(modes);
+            _menuWidget = new WinForms.ToolStripMenuItem(Loc.T("TrayWidget"), null, (_, _) => WidgetToggleRequested?.Invoke());
+            _menuOverlay = new WinForms.ToolStripMenuItem(Loc.T("TrayOverlay"), null, (_, _) => OverlayToggleRequested?.Invoke());
+            menu.Items.Add(_menuWidget);
+            menu.Items.Add(_menuOverlay);
+            menu.Items.Add(new WinForms.ToolStripSeparator());
+
+            menu.Items.Add(new WinForms.ToolStripMenuItem(Loc.T("QaScreenOff"), null, (_, _) => ActionRequested?.Invoke("screenoff")));
+            menu.Items.Add(new WinForms.ToolStripMenuItem(Loc.T("QaLock"), null, (_, _) => ActionRequested?.Invoke("lock")));
+            if (QuickActions.CanSleep)
+                menu.Items.Add(new WinForms.ToolStripMenuItem(Loc.T("QaSleep"), null, (_, _) => ActionRequested?.Invoke("sleep")));
+            if (QuickActions.CanHibernate)
+                menu.Items.Add(new WinForms.ToolStripMenuItem(Loc.T("QaHibernate"), null, (_, _) => ActionRequested?.Invoke("hibernate")));
+            menu.Items.Add(new WinForms.ToolStripSeparator());
+            menu.Items.Add(new WinForms.ToolStripMenuItem(Loc.T("TrayExit"), null, (_, _) => ExitRequested?.Invoke()));
+
+            menu.Opening += (_, _) => RefreshMenuState();
+            _icon.ContextMenuStrip = menu;
+            old?.Dispose();
+        }
+
+        /// <summary>To samo menu, otwarte prawym przyciskiem na zegarze albo widżecie Watted.</summary>
+        public void OpenMenu()
+        {
+            // metoda NotifyIcon robi też to, bez czego menu nie zamyka się po kliknięciu obok (ustawia swoje okno na pierwszym planie)
+            var open = typeof(WinForms.NotifyIcon).GetMethod("ShowContextMenu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (open != null) open.Invoke(_icon, null);
+            else _icon.ContextMenuStrip?.Show(WinForms.Cursor.Position);
+        }
+
+        private void RefreshMenuState()
+        {
+            try
+            {
+                if (StateProvider == null) return;
+                var (profile, widget, overlay) = StateProvider();
+                foreach (var (key, item) in _menuProfiles) item.Checked = key == profile;
+                if (_menuWidget != null) _menuWidget.Checked = widget;
+                if (_menuOverlay != null) _menuOverlay.Checked = overlay;
+            }
+            catch (Exception ex) { Log.Write("Tray menu", ex); }
+        }
+
         private void OnLanguageChanged()
         {
-            _menuShow.Text = Loc.T("TrayShow");
-            _menuExit.Text = Loc.T("TrayExit");
+            try { BuildMenu(); }
+            catch (Exception ex) { Log.Write("Tray menu language", ex); }
         }
 
         private void OnSystemColorsChanged()
@@ -256,6 +320,8 @@ namespace Watted.UI
             p.CloseFigure();
             return p;
         }
+
+        private static Color AccentGdi() { var c = ThemeManager.AccentColor; return Color.FromArgb(c.R, c.G, c.B); }
 
         private void FreeNumberIcon()
         {

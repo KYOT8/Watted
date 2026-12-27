@@ -77,4 +77,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*
-          generate_release_notes: true
+          name: Watted ${{ steps.ver.outputs.version }}
+          body_path: .github/release-notes.md

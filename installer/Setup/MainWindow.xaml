@@ -1,0 +1,298 @@
+<Window x:Class="Watted.Setup.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:Watted.Setup.UI"
+        Title="Watted" Width="840" Height="600" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}"
+        FontFamily="{StaticResource UiFont}" FontSize="14" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal" Icon="pack://application:,,,/icon.png">
+    <WindowChrome.WindowChrome>
+        <!-- 1 px "szkła" na dole: Windows zostawia cień okna (i zaokrąglone rogi w Windows 11) -->
+        <WindowChrome CaptionHeight="46" GlassFrameThickness="0,0,0,1" ResizeBorderThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Grid x:Name="Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="46" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition />
+        </Grid.RowDefinitions>
+
+        <!-- pasek tytułu -->
+        <DockPanel Grid.Row="0" Margin="18,0,8,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="LangBtn" Style="{StaticResource LangButton}" Click="Lang_Click" WindowChrome.IsHitTestVisibleInChrome="True" />
+                <Button x:Name="MinBtn" Style="{StaticResource TitleButton}" Content="&#xE921;" Click="Min_Click" WindowChrome.IsHitTestVisibleInChrome="True" />
+                <Button x:Name="CloseBtn" Style="{StaticResource CloseButton}" Content="&#xE8BB;" Click="Close_Click" WindowChrome.IsHitTestVisibleInChrome="True" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Image Source="pack://application:,,,/icon.png" Width="18" Height="18" RenderOptions.BitmapScalingMode="HighQuality" />
+                <TextBlock x:Name="TitleText" Margin="10,0,0,0" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- kroki: Start · Moduły · Ustawienia · Instalacja · Gotowe -->
+        <StackPanel x:Name="StepBar" Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,4" />
+
+        <Grid x:Name="Host" Grid.Row="2">
+
+            <!-- ===================== 1. start ===================== -->
+            <Grid x:Name="PageWelcome">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,46">
+                    <Grid x:Name="LogoBox" Width="112" Height="112" HorizontalAlignment="Center">
+                        <Border CornerRadius="28" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
+                            <Image Source="pack://application:,,,/icon.png" Width="72" Height="72" RenderOptions.BitmapScalingMode="HighQuality" />
+                        </Border>
+                    </Grid>
+                    <TextBlock x:Name="WTitle" Style="{StaticResource H1}" Margin="0,24,0,0" />
+                    <Border x:Name="WVersion" Style="{StaticResource Chip}" HorizontalAlignment="Center" Margin="0,10,0,0" Background="{DynamicResource AccentSoftBrush}" Padding="12,4">
+                        <TextBlock x:Name="WVersionText" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+                    </Border>
+                    <TextBlock x:Name="WLead" Style="{StaticResource Lead}" MaxWidth="520" Margin="0,16,0,0" />
+                    <StackPanel x:Name="WButtons" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,30,0,0">
+                        <Button x:Name="WPrimary" Style="{StaticResource PrimaryButton}" Click="WPrimary_Click" MinWidth="200" />
+                        <Button x:Name="WSecondary" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0" Click="WSecondary_Click" Visibility="Collapsed" />
+                    </StackPanel>
+                    <Button x:Name="WUninstall" Style="{StaticResource LinkButton}" HorizontalAlignment="Center" Margin="0,18,0,0" Click="Uninstall_Click" Visibility="Collapsed" />
+                </StackPanel>
+                <Button x:Name="LicenseBtn" Style="{StaticResource LinkButton}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,20" Click="License_Click" />
+            </Grid>
+
+            <!-- ===================== 2. moduły ===================== -->
+            <Grid x:Name="PagePick" Visibility="Collapsed" Margin="40,6,40,22">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel x:Name="PHeader" Grid.Row="0" HorizontalAlignment="Center">
+                    <TextBlock x:Name="PTitle" Style="{StaticResource H2}" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="POffline" Style="{StaticResource Muted}" FontSize="13" Margin="0,4,0,0" HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <ItemsControl x:Name="Tiles" Grid.Row="1" Margin="-7,18,-7,0" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="2" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <CheckBox Style="{StaticResource Tile}" Margin="7" IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding CanToggle}"
+                                      AutomationProperties.Name="{Binding Title}">
+                                <DockPanel Margin="0,0,30,0" MinHeight="74">
+                                    <!-- ikona: szara, gdy moduł nie jest wybrany; w kolorze akcentu po wybraniu -->
+                                    <Border DockPanel.Dock="Left" Width="48" Height="48" CornerRadius="14" VerticalAlignment="Center">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{DynamicResource ChipBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=CheckBox}}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <Grid>
+                                            <Image Source="pack://application:,,,/icon.png" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality"
+                                                   Visibility="{Binding ShowLogo, Converter={StaticResource Vis}}" />
+                                            <Path Data="{Binding Icon}" Visibility="{Binding ShowIcon, Converter={StaticResource Vis}}">
+                                                <Path.Style>
+                                                    <Style TargetType="Path" BasedOn="{StaticResource IconPath}">
+                                                        <Setter Property="Stroke" Value="{DynamicResource MutedBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=CheckBox}}" Value="True">
+                                                                <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Path.Style>
+                                            </Path>
+                                        </Grid>
+                                    </Border>
+                                    <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <ui:InfoDot Text="{Binding Info}" Margin="8,0,0,0" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Description}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
+                                            <Border Style="{StaticResource Chip}" Background="{Binding ChipBackground}" Visibility="{Binding HasChip, Converter={StaticResource Vis}}" Margin="0,0,8,0">
+                                                <TextBlock Text="{Binding Chip}" FontSize="11.5" FontWeight="SemiBold" Foreground="{Binding ChipForeground}" />
+                                            </Border>
+                                            <TextBlock Text="{Binding SizeText}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </DockPanel>
+                            </CheckBox>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- informacja o zależności (dobrane / odznaczone) -->
+                <Border x:Name="Notice" Grid.Row="2" CornerRadius="12" Background="{DynamicResource AccentSoftBrush}" Padding="14,10" Margin="0,12,0,0" Visibility="Collapsed">
+                    <DockPanel>
+                        <Path DockPanel.Dock="Left" Style="{StaticResource IconPath}" Data="{StaticResource IcoInfo}" Margin="0,-2,10,-2" />
+                        <TextBlock x:Name="NoticeText" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+
+                <StackPanel Grid.Row="3" VerticalAlignment="Top" Margin="0,10,0,0">
+                    <TextBlock x:Name="RunningText" Style="{StaticResource Muted}" Foreground="{DynamicResource WarnTextBrush}" Visibility="Collapsed" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="CancelledText" Style="{StaticResource Muted}" Foreground="{DynamicResource WarnTextBrush}" Visibility="Collapsed" Margin="0,4,0,0" HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <DockPanel x:Name="PBottom" Grid.Row="4">
+                    <Button x:Name="PBack" DockPanel.Dock="Left" Style="{StaticResource LinkButton}" FontSize="13.5" VerticalAlignment="Center" Click="Back_Click" />
+                    <Button x:Name="PNext" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Click="PickNext_Click" />
+                    <TextBlock x:Name="PSpace" Style="{StaticResource Muted}" VerticalAlignment="Center" HorizontalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="16,0" />
+                </DockPanel>
+            </Grid>
+
+            <!-- ===================== 3. ustawienia ===================== -->
+            <Grid x:Name="PageOptions" Visibility="Collapsed" Margin="40,6,40,22">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel x:Name="OHeader" HorizontalAlignment="Center">
+                    <TextBlock x:Name="OTitle" Style="{StaticResource H2}" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="OSub" Style="{StaticResource Muted}" FontSize="13" Margin="0,4,0,0" HorizontalAlignment="Center" />
+                </StackPanel>
+                <StackPanel x:Name="OCards" Grid.Row="1" VerticalAlignment="Center" MaxWidth="560">
+                    <!-- folder -->
+                    <Border CornerRadius="16" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="18,14">
+                        <DockPanel>
+                            <Button x:Name="ChangeDirBtn" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" MinHeight="36" MinWidth="0" Padding="16,0" Click="ChangeDir_Click" />
+                            <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="12" Background="{DynamicResource AccentSoftBrush}" Margin="0,0,14,0">
+                                <Path Style="{StaticResource IconPath}" Data="{StaticResource IcoFolder}" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="FolderLabel" FontSize="14.5" FontWeight="SemiBold" />
+                                    <ui:InfoDot x:Name="FolderInfo" Margin="8,0,0,0" />
+                                </StackPanel>
+                                <TextBlock x:Name="DirText" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <!-- przełączniki -->
+                    <Border CornerRadius="16" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="18,14" Margin="0,12,0,0">
+                        <StackPanel>
+                            <DockPanel>
+                                <ui:InfoDot x:Name="DesktopInfo" DockPanel.Dock="Right" />
+                                <CheckBox x:Name="DesktopSwitch" Style="{StaticResource Switch}" />
+                            </DockPanel>
+                            <DockPanel x:Name="AutostartRow" Margin="0,14,0,0">
+                                <ui:InfoDot x:Name="AutostartInfo" DockPanel.Dock="Right" />
+                                <CheckBox x:Name="AutostartSwitch" Style="{StaticResource Switch}" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock x:Name="OSpace" Style="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,14,0,0" TextWrapping="NoWrap" />
+                </StackPanel>
+                <DockPanel x:Name="OBottom" Grid.Row="2">
+                    <Button x:Name="OBack" DockPanel.Dock="Left" Style="{StaticResource LinkButton}" FontSize="13.5" VerticalAlignment="Center" Click="Back_Click" />
+                    <Button x:Name="InstallBtn" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Click="Install_Click" />
+                    <Border />
+                </DockPanel>
+            </Grid>
+
+            <!-- ===================== 4. instalacja ===================== -->
+            <Grid x:Name="PageProgress" Visibility="Collapsed" Margin="40,0,40,24">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="300" />
+                    <ColumnDefinition />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid x:Name="RingBox" Width="220" Height="220" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <ui:ProgressRing x:Name="Ring" Thickness="12" Track="{DynamicResource TrackBrush}" Fill="{DynamicResource AccentBrush}" />
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <TextBlock x:Name="PercentText" FontFamily="{StaticResource DisplayFont}" FontSize="44" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="ProgressTitle" FontSize="13" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+                <StackPanel x:Name="StepsPanel" Grid.Column="1" VerticalAlignment="Center" Margin="20,0,0,0" />
+                <DockPanel Grid.Row="1" Grid.ColumnSpan="2">
+                    <Button x:Name="CancelBtn" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Click="Cancel_Click" />
+                    <TextBlock x:Name="DetailText" Style="{StaticResource Muted}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,0,16,0" />
+                </DockPanel>
+            </Grid>
+
+            <!-- ===================== 5. gotowe ===================== -->
+            <Grid x:Name="PageDone" Visibility="Collapsed">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,30">
+                    <Grid x:Name="DoneMark" Width="104" Height="104">
+                        <Ellipse Fill="{DynamicResource AccentBrush}" />
+                        <Path x:Name="DoneTick" Data="M30,53 L45,67 L75,37" Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="7"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" StrokeDashArray="10 10" />
+                    </Grid>
+                    <TextBlock x:Name="DTitle" Style="{StaticResource H1}" Margin="0,26,0,0" />
+                    <TextBlock x:Name="DLead" Style="{StaticResource Lead}" MaxWidth="520" Margin="0,12,0,0" />
+                    <WrapPanel x:Name="DChips" HorizontalAlignment="Center" Margin="0,16,0,0" />
+                    <Border x:Name="DWarn" CornerRadius="12" Background="{DynamicResource WarnBgBrush}" BorderBrush="{DynamicResource WarnBorderBrush}" BorderThickness="1"
+                            Padding="14,10" Margin="0,16,0,0" MaxWidth="560" Visibility="Collapsed">
+                        <TextBlock x:Name="DWarnText" FontSize="13" Foreground="{DynamicResource WarnTextBrush}" TextWrapping="Wrap" />
+                    </Border>
+                    <Grid Margin="0,28,0,0">
+                        <StackPanel x:Name="DButtons" Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Button x:Name="LaunchBtn" Style="{StaticResource PrimaryButton}" Click="Launch_Click" MinWidth="200" />
+                            <Button x:Name="FinishBtn" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0" Click="Finish_Click" />
+                        </StackPanel>
+                        <!-- po "Uruchom": pasek ładowania, dopóki Watted nie pokaże swojego okna -->
+                        <StackPanel x:Name="DLaunch" Width="360" VerticalAlignment="Center" Visibility="Collapsed">
+                            <TextBlock x:Name="DLaunchText" FontSize="14" HorizontalAlignment="Center" Margin="0,0,0,12" />
+                            <ui:LoadBar />
+                            <TextBlock x:Name="DLaunchSlow" Style="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap" TextAlignment="Center"
+                                       HorizontalAlignment="Center" Margin="0,12,0,0" Visibility="Collapsed" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Grid>
+
+            <!-- ===================== błąd ===================== -->
+            <Grid x:Name="PageError" Visibility="Collapsed">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,30">
+                    <Border x:Name="ErrMark" Width="96" Height="96" CornerRadius="48" Background="{DynamicResource ErrBgBrush}" HorizontalAlignment="Center">
+                        <Path Style="{StaticResource IconPath}" Data="{StaticResource IcoAlert}" Stroke="{DynamicResource ErrBrush}" StrokeThickness="1.8">
+                            <Path.LayoutTransform>
+                                <ScaleTransform ScaleX="1.8" ScaleY="1.8" />
+                            </Path.LayoutTransform>
+                        </Path>
+                    </Border>
+                    <TextBlock x:Name="ETitle" Style="{StaticResource H1}" FontSize="32" Margin="0,24,0,0" />
+                    <TextBlock x:Name="ELead" Style="{StaticResource Lead}" MaxWidth="540" Margin="0,12,0,0" />
+                    <TextBlock x:Name="EDetail" Style="{StaticResource Muted}" TextAlignment="Center" HorizontalAlignment="Center" MaxWidth="560" Margin="0,10,0,0" />
+                    <StackPanel x:Name="EButtons" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,28,0,0">
+                        <Button x:Name="RetryBtn" Style="{StaticResource PrimaryButton}" Click="Retry_Click" />
+                        <Button x:Name="ErrCloseBtn" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0" Click="Finish_Click" />
+                    </StackPanel>
+                    <Button x:Name="LogBtn" Style="{StaticResource LinkButton}" HorizontalAlignment="Center" Margin="0,16,0,0" Click="Log_Click" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+
+        <!-- ===================== nakładka (licencja, pytanie o przerwanie) ===================== -->
+        <Grid x:Name="Overlay" Grid.RowSpan="3" Background="{DynamicResource OverlayBrush}" Visibility="Collapsed">
+            <Border x:Name="OverlayCard" CornerRadius="18" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                    Padding="24,20" MaxWidth="620" MaxHeight="460" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="40">
+                <DockPanel>
+                    <StackPanel x:Name="OverlayButtons" DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                        <Button x:Name="OverlayNo" Style="{StaticResource SecondaryButton}" Click="OverlayNo_Click" />
+                        <Button x:Name="OverlayYes" Style="{StaticResource PrimaryButton}" Margin="12,0,0,0" MinWidth="140" Click="OverlayYes_Click" />
+                    </StackPanel>
+                    <TextBlock x:Name="OverlayTitle" DockPanel.Dock="Top" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,12" />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <TextBlock x:Name="OverlayText" TextWrapping="Wrap" FontSize="13.5" LineHeight="20" Foreground="{DynamicResource MutedBrush}" />
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

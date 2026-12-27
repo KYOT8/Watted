@@ -49,6 +49,12 @@ namespace Watted.UI
             _ => Key,
         });
 
+        internal void SyncFrom(AppSettings s)
+        {
+            _isOn = s.WidgetItems.Contains(Key);
+            Raise(nameof(IsOn));
+        }
+
         public bool IsOn
         {
             get => _isOn;

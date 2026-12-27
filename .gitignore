@@ -16,3 +16,5 @@ installer/redist/
 *.log
 setup.bat
 install-sdk.ps1
+zrzuty.bat
+zrzuty/

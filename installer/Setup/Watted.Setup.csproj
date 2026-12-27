@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Instalator Watted: małe okno WPF na .NET Framework 4.7.2 (jest w każdym Windows 10 1809+ i 11),
+    więc nie trzeba dołączać środowiska .NET - startuje od razu. Pliki Watted są w zasobie payload.bin
+    (tworzy go scripts\pack z LZMS / Deflate). Budowanie: scripts\build.ps1.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework Condition="'$(CheckTfm)' == ''">net472</TargetFramework>
+    <TargetFramework Condition="'$(CheckTfm)' != ''">$(CheckTfm)</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <AssemblyName>WattedSetup</AssemblyName>
+    <RootNamespace>Watted.Setup</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\Assets\watted.ico</ApplicationIcon>
+    <Version>4.7.12</Version>
+    <Product>Watted</Product>
+    <Company>Maciej Adamczyk (KYOTO)</Company>
+    <Authors>Maciej Adamczyk (KYOTO)</Authors>
+    <Copyright>© 2026 Maciej Adamczyk (KYOTO)</Copyright>
+    <AssemblyTitle>Watted Setup</AssemblyTitle>
+    <Description>Watted Setup</Description>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Payload Condition="'$(Payload)' == ''">..\..\build\payload.bin</Payload>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="..\..\Assets\icon.png" Link="icon.png" />
+    <EmbeddedResource Include="$(Payload)" LogicalName="payload.bin" Condition="Exists('$(Payload)')" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
+    <Reference Include="System.IO.Compression" />
+  </ItemGroup>
+</Project>

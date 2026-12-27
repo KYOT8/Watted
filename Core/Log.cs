@@ -13,6 +13,21 @@ namespace Watted.Core
 
         private static string FilePath => Path.Combine(Folder, "watted.log");
 
+        /// <summary>Ostatnie wiersze dziennika (do informacji diagnostycznych).</summary>
+        public static string[] Tail(int lines)
+        {
+            try
+            {
+                lock (Gate)
+                {
+                    if (!File.Exists(FilePath)) return Array.Empty<string>();
+                    var all = File.ReadAllLines(FilePath);
+                    return all.Length <= lines ? all : all[^lines..];
+                }
+            }
+            catch { return Array.Empty<string>(); }
+        }
+
         public static void Write(string where, Exception ex) => Write($"{where}: {ex.GetType().Name}: {ex.Message}");
 
         public static void Write(string message)

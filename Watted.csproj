@@ -8,6 +8,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
+    <!-- wskaźniki: testy pamięci/dysku i wywołania DirectX w teście grafiki -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 
     <AssemblyName>Watted</AssemblyName>
     <RootNamespace>Watted</RootNamespace>
@@ -15,15 +17,15 @@
     <Authors>Maciej Adamczyk (KYOTO)</Authors>
     <Company>Maciej Adamczyk (KYOTO)</Company>
     <Copyright>© 2026 Maciej Adamczyk (KYOTO)</Copyright>
-    <Description>Watted – live PC power draw monitor</Description>
-    <Version>1.9.2</Version>
+    <Description>Watted – Windows, tailored to you</Description>
+    <Version>4.7.12</Version>
 
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\watted.ico</ApplicationIcon>
 
     <!-- Bez wymogu instalowania .NET. Plik .exe NIE jest kompresowany: start bez rozpakowywania
          ~150 MB do pamięci przy każdym uruchomieniu. Rozmiar pobierania zmniejsza kompresja
-         instalatora (LZMA2), więc setup i tak jest mniejszy niż przy skompresowanym .exe. -->
+         instalatora (LZMS), więc setup i tak jest mniejszy niż przy skompresowanym .exe. -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
@@ -35,11 +37,16 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <TieredPGO>false</TieredPGO>
+    <!-- Kod programu skompilowany z góry (ReadyToRun): przy starcie i przy pierwszym otwarciu stron
+         procesor nie kompiluje setek metod. Plik .exe jest przez to trochę większy - obciążenie ważniejsze. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
     <DebugType>embedded</DebugType>
     <SatelliteResourceLanguages>en;pl</SatelliteResourceLanguages>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <!-- WPF czyta ustawienia DPI z manifestu; ostrzeżenie dotyczy tylko WinForms -->
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
+    <!-- moduły (Testy, Narzędzia) to osobne projekty w modules\ - nie wchodzą do Watted.exe -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);modules\**;installer\**;native\**;scripts\**;build\**;dist\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -48,7 +55,22 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Odśmiecanie pamięci oszczędniej trzyma wolne miejsce (program działa cały czas w tle) -->
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+    <RuntimeHostConfigurationOption Include="System.GC.RetainVM" Value="false" />
+    <!-- .NET i WPF są już skompilowane z góry; domyślnie po 30 wywołaniach każda metoda kompiluje się drugi raz
+         (ok. 9 tysięcy metod i kilka sekund pracy procesora w pierwszej minucie). Wyższy próg zostawia to
+         tylko naprawdę często używanym. Pętle testów mają własne oznaczenie (AggressiveOptimization). -->
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountThreshold" Value="3000" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Resource Include="Assets\watted.ico" />
+    <Resource Include="Assets\icon.png" />
+    <!-- wygląd menu Start; źródło i sposób budowania: native\start -->
+    <EmbeddedResource Include="Assets\Watted.Start.dll" LogicalName="Watted.Start.dll" />
+    <!-- półka na pliki; źródło i sposób budowania: native\shelf -->
+    <EmbeddedResource Include="Assets\Watted.Shelf.exe" LogicalName="Watted.Shelf.exe" />
   </ItemGroup>
 
 </Project>

@@ -1,6 +1,8 @@
 ﻿<#
-  Builds Watted: Watted.exe (self-contained), the portable .zip and the setup.exe installer.
-  Missing tools (.NET 8 SDK, Inno Setup) are installed automatically into the -ToolsDir folder.
+  Builds Watted: Watted.exe (self-contained), the modules, the portable .zip and the Watted-Setup.exe installer.
+  The installer is Watted's own (installer\Setup, WPF on .NET Framework 4.7.2 that every Windows 10/11 has);
+  scripts\pack packs the files into it (LZMS compression built into Windows). Only the .NET 8 SDK is needed -
+  it is installed automatically into the -ToolsDir folder when missing.
 
   Usage:
     powershell -ExecutionPolicy Bypass -File scripts\build.ps1
@@ -69,6 +71,43 @@ if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
 & $dotnet publish (Join-Path $root 'Watted.csproj') -c Release -o $publish -nologo "-p:Version=$Version"
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 
+# ---------------------------------------------------------------- modules
+# Optional parts (Tests, Tools): separate .dll files in {app}\modules, chosen in the installer
+# or downloaded later from the GitHub release (modules.json holds their size and SHA-256).
+Step 'Modules'
+$wattedDll = Join-Path $root 'bin\Release\net8.0-windows\win-x64\Watted.dll'
+if (-not (Test-Path $wattedDll)) {
+    $wattedDll = Get-ChildItem (Join-Path $root 'bin\Release') -Recurse -Filter 'Watted.dll' -ErrorAction SilentlyContinue |
+                 Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
+}
+if (-not $wattedDll) { throw 'Watted.dll not found after publish' }
+$modOut = Join-Path $root 'build\modules'
+if (Test-Path $modOut) { Remove-Item $modOut -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $modOut | Out-Null
+# (own loop variable name: $proj above is typed [xml])
+foreach ($moduleProject in Get-ChildItem (Join-Path $root 'modules') -Filter 'Watted.Module.*.csproj' -Recurse) {
+    Write-Host $moduleProject.BaseName
+    & $dotnet build $moduleProject.FullName -c Release -nologo "-p:Version=$Version" "-p:WattedDll=$wattedDll"
+    if ($LASTEXITCODE -ne 0) { throw "Building $($moduleProject.Name) failed ($LASTEXITCODE)" }
+    $moduleDll = Get-ChildItem (Join-Path $moduleProject.DirectoryName 'bin\Release') -Recurse -Filter "$($moduleProject.BaseName).dll" |
+           Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $moduleDll) { throw "$($moduleProject.BaseName).dll not found" }
+    # Kod skompilowany z góry (ReadyToRun, jak Watted.exe): pierwsze otwarcie zakładki modułu bez kompilowania w locie.
+    # Gdyby się nie udało (np. brak pakietu kompilatora bez internetu), zostaje zwykła biblioteka - działa tak samo, tylko wolniej startuje.
+    $r2rDir = Join-Path $root "build\r2r\$($moduleProject.BaseName)"
+    if (Test-Path $r2rDir) { Remove-Item $r2rDir -Recurse -Force }
+    & $dotnet publish $moduleProject.FullName -c Release -nologo -r win-x64 --self-contained false -o $r2rDir `
+        -p:PublishReadyToRun=true "-p:Version=$Version" "-p:WattedDll=$wattedDll"
+    $r2rDll = Join-Path $r2rDir "$($moduleProject.BaseName).dll"
+    if ($LASTEXITCODE -eq 0 -and (Test-Path $r2rDll)) {
+        Write-Host "  ReadyToRun: $([math]::Round((Get-Item $r2rDll).Length / 1KB)) KB"
+        Copy-Item $r2rDll $modOut
+    } else {
+        Write-Warning "$($moduleProject.BaseName): ReadyToRun failed - using the plain build"
+        Copy-Item $moduleDll.FullName $modOut
+    }
+}
+
 # ---------------------------------------------------------------- code signing
 $signArgs = $null
 $signtool = $null
@@ -105,6 +144,10 @@ if ($SignThumbprint -or $SignPfx) {
 
     & $signtool @signArgs (Join-Path $publish 'Watted.exe')
     if ($LASTEXITCODE -ne 0) { throw "Signing Watted.exe failed ($LASTEXITCODE)" }
+    foreach ($m in Get-ChildItem $modOut -Filter '*.dll') {
+        & $signtool @signArgs $m.FullName
+        if ($LASTEXITCODE -ne 0) { throw "Signing $($m.Name) failed ($LASTEXITCODE)" }
+    }
 }
 
 # ---------------------------------------------------------------- PawnIO
@@ -117,13 +160,31 @@ if (-not (Test-Path $pawn)) {
 }
 $sig = Get-AuthenticodeSignature $pawn
 Write-Host "Signature: $($sig.Status)  |  $($sig.SignerCertificate.Subject)"
-Write-Host "Version: $((Get-Item $pawn).VersionInfo.ProductVersion)"
+$pawnVersion = [string](Get-Item $pawn).VersionInfo.ProductVersion
+Write-Host "Version: $pawnVersion"
 if ($sig.Status -ne 'Valid') { throw 'PawnIO_setup.exe does not have a valid digital signature' }
+
+# ---------------------------------------------------------------- release files for in-app module download
+Step 'Module list (modules.json)'
+$dist = Join-Path $root 'dist'
+New-Item -ItemType Directory -Force -Path $dist | Out-Null
+$entries = @()
+foreach ($m in Get-ChildItem $modOut -Filter '*.dll') {
+    $entries += [ordered]@{
+        id     = ($m.BaseName -replace '^Watted\.Module\.', '').ToLowerInvariant()
+        file   = $m.Name
+        size   = $m.Length
+        sha256 = (Get-FileHash $m.FullName -Algorithm SHA256).Hash
+    }
+    Copy-Item $m.FullName $dist -Force
+}
+$json = [ordered]@{ version = $Version; modules = $entries } | ConvertTo-Json -Depth 4
+[IO.File]::WriteAllText((Join-Path $dist 'modules.json'), $json, (New-Object Text.UTF8Encoding $false))
+$entries | ForEach-Object { '{0,-28} {1,10:N0} B  {2}' -f $_.file, $_.size, $_.sha256 }
+Write-Host 'Upload modules.json and the module .dll files to the GitHub release together with the installer.'
 
 # ---------------------------------------------------------------- portable version
 Step 'Portable version (.zip)'
-$dist = Join-Path $root 'dist'
-New-Item -ItemType Directory -Force -Path $dist | Out-Null
 $zip = Join-Path $dist "Watted-$Version-portable.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 $staging = Join-Path $env:TEMP "watted-portable-$Version"
@@ -131,6 +192,7 @@ if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
 $appDir = Join-Path $staging 'Watted'
 New-Item -ItemType Directory -Path $appDir | Out-Null
 Copy-Item (Join-Path $publish '*') $appDir -Recurse   # Watted.exe + native WPF libraries
+Copy-Item $modOut (Join-Path $appDir 'modules') -Recurse   # all modules
 Copy-Item $pawn $appDir   # the app installs it with one click, without downloading
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $appDir 'LICENSE.txt')
 Copy-Item (Join-Path $root 'THIRD-PARTY-NOTICES.md') $appDir
@@ -140,40 +202,34 @@ Write-Host $zip
 
 if ($SkipInstaller) { return }
 
-# ---------------------------------------------------------------- Inno Setup
-Step 'Inno Setup'
-$innoLocal = Join-Path $ToolsDir 'InnoSetup'
-$candidates = @(
-    (Join-Path $innoLocal 'ISCC.exe'),
-    "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
-    "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
-    "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
-)
-$iscc = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-if (-not $iscc) {
-    $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
-    if ($cmd) { $iscc = $cmd.Source }
+# ---------------------------------------------------------------- installer
+# Everything the installer installs, packed into build\payload.bin (checked by unpacking it again)
+Step 'Installer files (payload)'
+$payload = Join-Path $root 'build\payload.bin'
+$packArgs = @('--out', $payload, '--version', $Version, '--pawnio-version', $pawnVersion,
+    '--dir', 'core', $publish,
+    '--file', 'core', 'LICENSE.txt', (Join-Path $root 'LICENSE'),
+    '--file', 'core', 'THIRD-PARTY-NOTICES.md', (Join-Path $root 'THIRD-PARTY-NOTICES.md'),
+    '--file', 'pawnio', 'PawnIO_setup.exe', $pawn)
+foreach ($m in Get-ChildItem $modOut -Filter '*.dll') {
+    $id = ($m.BaseName -replace '^Watted\.Module\.', '').ToLowerInvariant()
+    $packArgs += @('--file', $id, "modules\$($m.Name)", $m.FullName)
 }
-if (-not $iscc) {
-    Write-Host "Inno Setup not found - installing to $innoLocal"
-    $innoSetup = Join-Path $env:TEMP 'innosetup.exe'
-    # Pinned version: installer\Watted.iss is written for Inno Setup 6
-    Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $innoSetup -UseBasicParsing
-    $p = Start-Process $innoSetup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=`"$innoLocal`"" -Wait -PassThru
-    if ($p.ExitCode -ne 0) { throw "Inno Setup installation failed ($($p.ExitCode))" }
-    $iscc = Join-Path $innoLocal 'ISCC.exe'
-}
-Write-Host $iscc
+& $dotnet run --project (Join-Path $root 'scripts\pack\Watted.Pack.csproj') -c Release -- @packArgs
+if ($LASTEXITCODE -ne 0) { throw "Packing the installer files failed ($LASTEXITCODE)" }
 
-Step 'Installer setup.exe'
-$isccArgs = @("/DAppVersion=$Version")
+Step 'Installer (Watted-Setup.exe)'
+$setupOut = Join-Path $root 'build\setup'
+if (Test-Path $setupOut) { Remove-Item $setupOut -Recurse -Force }
+& $dotnet build (Join-Path $root 'installer\Setup\Watted.Setup.csproj') -c Release -nologo -o $setupOut "-p:Version=$Version" "-p:Payload=$payload"
+if ($LASTEXITCODE -ne 0) { throw "Building the installer failed ($LASTEXITCODE)" }
+$setupExe = Join-Path $dist "Watted-Setup-$Version.exe"
+Copy-Item (Join-Path $setupOut 'WattedSetup.exe') $setupExe -Force
 if ($signArgs) {
-    # Inno signs the installer and uninstaller with the same certificate ($q = quote, $f = file)
-    $cmd = '$q' + $signtool + '$q ' + (($signArgs | ForEach-Object { if ($_ -match '\s') { '$q' + $_ + '$q' } else { $_ } }) -join ' ') + ' $f'
-    $isccArgs += @('/DSign', "/Ssigntool=$cmd")
+    & $signtool @signArgs $setupExe
+    if ($LASTEXITCODE -ne 0) { throw "Signing the installer failed ($LASTEXITCODE)" }
 }
-& $iscc @isccArgs (Join-Path $root 'installer\Watted.iss')
-if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+Write-Host $setupExe
 
 Step 'Done'
 Get-ChildItem $dist | ForEach-Object { '{0,-40} {1,8:N1} MB' -f $_.Name, ($_.Length / 1MB) }

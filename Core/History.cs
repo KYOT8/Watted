@@ -56,10 +56,10 @@ namespace Watted.Core
 
         private sealed class Acc
         {
-            private double _sum; private int _n;
-            public void Add(double? v) { if (v.HasValue) { _sum += v.Value; _n++; } }
-            public double? Avg => _n > 0 ? _sum / _n : null;
-            public void Reset() { _sum = 0; _n = 0; }
+            private double _sum, _time;
+            public void Add(double? v, double seconds) { if (v.HasValue) { _sum += v.Value * seconds; _time += seconds; } }
+            public double? Avg => _time > 0 ? _sum / _time : null;
+            public void Reset() { _sum = _time = 0; }
         }
 
         public void Add(Snapshot snap)
@@ -72,16 +72,18 @@ namespace Watted.Core
             _minute = minute;
 
             var comps = snap.Components;
-            _total.Add(snap.TotalWatts);
-            _cpu.Add(Sum(comps, c => c.Kind == ComponentKind.Cpu));
-            _gpu.Add(Sum(comps, c => c.Kind == ComponentKind.Gpu && !c.IsIntegratedGpu));
-            _igpu.Add(Sum(comps, c => c.Kind == ComponentKind.Gpu && c.IsIntegratedGpu));
-            _rest.Add(comps.FirstOrDefault(c => c.Kind == ComponentKind.Rest)?.Watts);
-            _cpuTemp.Add(Max(comps, c => c.Kind == ComponentKind.Cpu, c => c.TemperatureC));
-            _gpuTemp.Add(Max(comps, c => c.Kind == ComponentKind.Gpu && !c.IsIntegratedGpu, c => c.TemperatureC));
-            _cpuLoad.Add(Max(comps, c => c.Kind == ComponentKind.Cpu, c => c.LoadPercent));
-            _gpuLoad.Add(Max(comps, c => c.Kind == ComponentKind.Gpu && !c.IsIntegratedGpu, c => c.LoadPercent));
-            _battery.Add(snap.Battery?.ChargePercent);
+            // odczyty bywają co sekundę i co kilkanaście sekund - do średniej liczy się czas, nie liczba
+            double sec = Math.Clamp(snap.Elapsed, 0.2, 60);
+            _total.Add(snap.TotalWatts, sec);
+            _cpu.Add(Sum(comps, c => c.Kind == ComponentKind.Cpu), sec);
+            _gpu.Add(Sum(comps, c => c.Kind == ComponentKind.Gpu && !c.IsIntegratedGpu), sec);
+            _igpu.Add(Sum(comps, c => c.Kind == ComponentKind.Gpu && c.IsIntegratedGpu), sec);
+            _rest.Add(comps.FirstOrDefault(c => c.Kind == ComponentKind.Rest)?.Watts, sec);
+            _cpuTemp.Add(Max(comps, c => c.Kind == ComponentKind.Cpu, c => c.TemperatureC), sec);
+            _gpuTemp.Add(Max(comps, c => c.Kind == ComponentKind.Gpu && !c.IsIntegratedGpu, c => c.TemperatureC), sec);
+            _cpuLoad.Add(Max(comps, c => c.Kind == ComponentKind.Cpu, c => c.LoadPercent), sec);
+            _gpuLoad.Add(Max(comps, c => c.Kind == ComponentKind.Gpu && !c.IsIntegratedGpu, c => c.LoadPercent), sec);
+            _battery.Add(snap.Battery?.ChargePercent, sec);
             _onBattery |= snap.OnBattery;
             _samples++;
         }
@@ -243,9 +245,6 @@ namespace Watted.Core
                 Minutes = rows.Count,
             };
         }
-
-        public static bool HasAnyData() =>
-            Directory.Exists(Folder) && Directory.EnumerateFiles(Folder, "*.csv").Any();
 
         public static void DeleteAll()
         {

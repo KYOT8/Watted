@@ -182,8 +182,12 @@ namespace Watted.Core
                 EstimatedSeconds = Unknown,
             };
 
-            var est = QueryInformation(d, BatteryEstimatedTimeLevel, 4);
-            if (est != null && est.Length >= 4) st.EstimatedSeconds = BinaryPrimitives.ReadUInt32LittleEndian(est);
+            // czas do końca z Windows tylko wtedy, gdy nie da się go policzyć z pojemności i poboru - to osobne pytanie do sterownika
+            if ((st.PowerState & Discharging) != 0 && (!st.RateKnown || st.RateMW == 0 || st.CapacityMWh == Unknown))
+            {
+                var est = QueryInformation(d, BatteryEstimatedTimeLevel, 4);
+                if (est != null && est.Length >= 4) st.EstimatedSeconds = BinaryPrimitives.ReadUInt32LittleEndian(est);
+            }
             return st;
         }
 
@@ -252,6 +256,14 @@ namespace Watted.Core
             if (!GetSystemPowerStatus(out var s))
                 s = new SYSTEM_POWER_STATUS { ACLineStatus = 255, BatteryFlag = 255, BatteryLifePercent = 255, BatteryLifeTime = -1 };
             return s;
+        }
+
+        /// <summary>Procent naładowania (null - komputer bez baterii) i czy się ładuje.</summary>
+        public static (double? Percent, bool Charging) Level()
+        {
+            var s = Get();
+            bool none = (s.BatteryFlag & 128) != 0 || s.BatteryLifePercent > 100;
+            return (none ? null : s.BatteryLifePercent, s.BatteryFlag != 255 && (s.BatteryFlag & 8) != 0);
         }
     }
 }

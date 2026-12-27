@@ -11,8 +11,12 @@ Watted uses the following projects. Many thanks to their authors.
 | BlackSharp.Core (dependency of the above) | Mozilla Public License 2.0 | https://github.com/Blacktempel/BlackSharp |
 | Mono.Posix.NETStandard (indirect dependency) | MIT | https://github.com/mono/mono |
 | .NET 8 Runtime, WPF, Windows Forms, System.Management, System.IO.Ports, System.CodeDom | MIT | https://github.com/dotnet |
+| libc++, compiler-rt (part of Watted.Start.dll and Watted.Shelf.exe) | Apache License 2.0 with LLVM Exceptions | https://llvm.org |
+| MinGW-w64 runtime (part of Watted.Start.dll and Watted.Shelf.exe) | Zope Public License 2.1 / public domain | https://www.mingw-w64.org |
 | PawnIO (driver, bundled installer) | GPL-2.0-or-later with an exception for programs using the IOCTL interface | https://github.com/namazso/PawnIO · https://pawnio.eu |
-| Inno Setup 6 (installer build tool; its setup runtime is part of `Watted-Setup.exe`) | Inno Setup License | https://jrsoftware.org/isinfo.php |
+
+Weather in the desktop widget: data by [Open-Meteo.com](https://open-meteo.com), licensed under CC BY 4.0
+(requested only after the user picks a city).
 
 The icons in the user interface come from Windows system fonts (Segoe Fluent Icons / Segoe MDL2 Assets) and are
 not bundled with the app.
