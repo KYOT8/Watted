@@ -1,0 +1,30 @@
+name: Unpack
+
+on:
+  push:
+    branches: [wersja-4.7.12]
+    paths: ['paczka/**']
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack the sources
+        run: |
+          set -e
+          ls -la paczka
+          test -f paczka/kod.tar.xz && test -f paczka/obrazy-en.tar && test -f paczka/obrazy-pl.tar
+          tar -xJf paczka/kod.tar.xz
+          tar -xf paczka/obrazy-en.tar
+          tar -xf paczka/obrazy-pl.tar
+          rm -rf paczka docs/screenshots/en-power.png docs/screenshots/en-readings.png docs/screenshots/pl-power.png docs/screenshots/pl-readings.png installer/Watted.iss
+          git config user.name "Maciej Adamczyk (KYOTO)"
+          git config user.email "174837102+KYOT8@users.noreply.github.com"
+          git add -A
+          git commit -m "Watted 4.7.12"
+          git push
+          git rev-parse 'HEAD^{tree}'
