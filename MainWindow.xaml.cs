@@ -1393,7 +1393,9 @@ namespace Watted
                 panel.Anchor = () => _pictures?.TrayOnScreen;
                 _dockPanel = panel;
                 _dockPanelKind = kind;
+                bool start = SystemControls.IsStartOpen();
                 panel.Show();
+                if (start) panel.ReplaceStart();
                 return true;
             }
             catch (Exception ex)

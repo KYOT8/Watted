@@ -96,7 +96,7 @@ namespace Watted.UI
                     _moves = handle == IntPtr.Zero ? IntPtr.Zero : TaskbarNative.HookMoves(handle, _event);
                     _hooked = handle;
                 }
-                bool show = bar is { Visible: true } && !TaskbarNative.IsFullscreenAppActive();
+                bool show = bar is { Visible: true } && !TaskbarNative.IsFullscreenAppActive(onBar: true);
                 Visibility = show ? Visibility.Visible : Visibility.Hidden;
                 var me = TaskbarNative.WindowRect(_hwnd);
                 if (!show || me.Width <= 0) return;

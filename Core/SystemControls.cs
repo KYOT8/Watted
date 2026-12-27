@@ -249,6 +249,31 @@ namespace Watted.Core
         /// <summary>Otwiera menu Start, tak jak klawisz Windows.</summary>
         public static void OpenStart() => Press(0x5B /*VK_LWIN*/);
 
+        /// <summary>Zamyka otwarte menu Start - tym samym klawiszem, bo innego sposobu Windows nie daje.</summary>
+        public static void CloseStart() => Press(0x5B /*VK_LWIN*/);
+
+        /// <summary>Czy menu Start jest teraz otwarte.</summary>
+        public static bool IsStartOpen()
+        {
+            object? com = null;
+            try
+            {
+                com = new AppVisibilityCom();
+                return ((IAppVisibility)com).IsLauncherVisible(out bool open) == 0 && open;
+            }
+            catch (Exception ex) when (ex is COMException or InvalidCastException or UnauthorizedAccessException) { return false; }
+            finally { if (com != null) Marshal.ReleaseComObject(com); }
+        }
+
+        [ComImport, Guid("7E5FE3D9-985F-4908-91F9-EE19F9FD1514")] private class AppVisibilityCom { }
+
+        [ComImport, Guid("2246EA2D-CAEA-4444-A3C4-6DE827E44313"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IAppVisibility
+        {
+            [PreserveSig] int GetAppVisibilityOnMonitor(IntPtr monitor, out int mode);
+            [PreserveSig] int IsLauncherVisible([MarshalAs(UnmanagedType.Bool)] out bool visible);
+        }
+
         private static void Press(ushort vk)
         {
             var inputs = new[] { Key(vk, false), Key(vk, true) };

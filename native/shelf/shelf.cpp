@@ -20,6 +20,7 @@
 #include <windowsx.h>
 #include <ole2.h>
 #include <shellapi.h>
+#include <shellscalingapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <algorithm>
@@ -36,7 +37,7 @@ namespace gp = Gdiplus;
 static constexpr const wchar_t *ClassName = L"WattedShelf", *StripClass = L"WattedShelfStrip", *TipClass = L"WattedTip";
 static constexpr ULONG_PTR Magic = 0x57534C46;      // "WSLF"
 static constexpr UINT MsgIcon = WM_APP + 1, MsgBar = WM_APP + 2, MsgScout = WM_APP + 3, MsgText = WM_APP + 4, MsgBoards = WM_APP + 5;
-enum Timer { TimerAnim = 1, TimerWatch, TimerLeave, TimerHover, TimerShow, TimerBar, TimerPoll, TimerTip, TimerBoards };
+enum Timer { TimerAnim = 1, TimerWatch, TimerLeave, TimerHover, TimerShow, TimerBar, TimerPoll, TimerTip, TimerBoards, TimerFull };
 static constexpr float TileW = 84, TileH = 84, Pad = 10, PanelH = TileH + 2 * Pad, TabW = 62, TabH = 22, EmptyW = 250, Air = 8;
 static constexpr size_t MaxItems = 60;
 
@@ -213,6 +214,28 @@ static void Tidy()
 
 // ------------------------------------------------------------------ miejsce
 
+static UINT g_edge = ABE_BOTTOM;
+static bool g_edgeKnown;            // Windows pytany tylko po zmianie: odpowiada na to Eksplorator, a on bywa zajęty
+
+// Ekran paska. Schowany pasek prawie w całości leży już poza swoim ekranem - na sąsiednim, gdy jakiś tam jest -
+// więc rozstrzyga miejsce tuż przed tym brzegiem, którym pasek trzyma się swojego.
+static HMONITOR BarScreen(HWND bar)
+{
+    RECT r{};
+    if (!bar || !GetWindowRect(bar, &r)) return MonitorFromPoint({ 0, 0 }, MONITOR_DEFAULTTOPRIMARY);
+    if (!g_edgeKnown)
+    {
+        APPBARDATA d{};
+        d.cbSize = sizeof d;
+        d.hWnd = bar;
+        g_edge = SHAppBarMessage(ABM_GETTASKBARPOS, &d) ? d.uEdge : (UINT)ABE_BOTTOM;
+        g_edgeKnown = true;
+    }
+    const LONG x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2, before = 4;
+    const POINT p = g_edge == ABE_TOP ? POINT{ x, r.bottom + before } : g_edge == ABE_LEFT ? POINT{ r.right + before, y } : g_edge == ABE_RIGHT ? POINT{ r.left - before, y } : POINT{ x, r.top - before };
+    return MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY);
+}
+
 static void Find()
 {
     HWND bar = FindWindowW(L"Shell_TrayWnd", nullptr);
@@ -221,19 +244,37 @@ static void Find()
         if (g_barHook) UnhookWinEvent(g_barHook);
         g_barHook = nullptr;
         g_barWindow = bar;
+        g_edgeKnown = false;
         DWORD pid = 0;
         const DWORD thread = bar ? GetWindowThreadProcessId(bar, &pid) : 0;
         // tylko okna z wątku paska: chowany pasek jeździ, a półka razem z nim
         if (thread) g_barHook = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, nullptr,
             [](HWINEVENTHOOK, DWORD, HWND h, LONG object, LONG, DWORD, DWORD) { if (h == g_barWindow && object == OBJID_WINDOW && (g_seen.x > 0 || g_seen.to > 0)) Update(); }, pid, thread, WINEVENT_OUTOFCONTEXT);
     }
-    const HMONITOR monitor = bar ? MonitorFromWindow(bar, MONITOR_DEFAULTTOPRIMARY) : MonitorFromPoint({ 0, 0 }, MONITOR_DEFAULTTOPRIMARY);
+    const HMONITOR monitor = BarScreen(bar);
     MONITORINFO mi{ sizeof mi, {}, {}, 0 };
     GetMonitorInfoW(monitor, &mi);
     g_screen = mi.rcMonitor;
     if (!bar || !GetWindowRect(bar, &g_bar) || g_bar.right - g_bar.left < g_bar.bottom - g_bar.top) g_bar = { g_screen.left, mi.rcWork.bottom, g_screen.right, g_screen.bottom };
-    const UINT dpi = GetDpiForWindow(bar ? bar : g_window);
+    // skala ekranu, nie okna paska: schowany pasek może dostać ją od ekranu obok
+    UINT dpi = 0, same = 0;
+    if (FAILED(GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi, &same))) dpi = GetDpiForWindow(bar ? bar : g_window);
     g_scale = dpi ? dpi / 96.0 : 1;
+}
+
+// Czy okno na pierwszym planie zajmuje cały ekran z paskiem. Film na drugim ekranie półce nie przeszkadza.
+static bool Filled()
+{
+    RECT r{};
+    const HWND h = GetForegroundWindow();
+    return h && GetWindowRect(h, &r) && r.left <= g_screen.left && r.top <= g_screen.top && r.right >= g_screen.right && r.bottom >= g_screen.bottom;
+}
+
+static void Full(bool on)
+{
+    if (on == g_full) return;
+    g_full = on;
+    if (!on && !g_proven && g_slide) SetCoalescableTimer(g_window, TimerPoll, 100, nullptr, 50);
 }
 
 // Dolna krawędź półki: góra paska zadań, a gdy jest schowany albo stoi gdzie indziej - dół ekranu.
@@ -1053,6 +1094,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l)
         else if (w == TimerPoll) Poll();
         else if (w == TimerTip) { KillTimer(h, w); TipShow(); }
         else if (w == TimerBoards) { KillTimer(h, w); Boards(); }
+        else if (w == TimerFull) { KillTimer(h, w); Find(); Full(Filled()); Update(); }
         else if (w == TimerShow) { KillTimer(h, w); g_showing = false; Update(); }
         else if (w == TimerLeave)
         {
@@ -1128,6 +1170,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l)
     case WM_DISPLAYCHANGE:
     case WM_DPICHANGED:
     case WM_SETTINGCHANGE:
+        g_edgeKnown = false;
         Update();
         return 0;
     case WM_CLOSE: DestroyWindow(h); return 0;
@@ -1164,7 +1207,14 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l)
         return 0;
     case MsgBar:
         // Windows mówi, kiedy program zajął cały ekran - półka schodzi grze i filmowi z drogi
-        if (w == ABN_FULLSCREENAPP) { g_full = l != 0; if (!g_full && !g_proven) PollIn(100); }
+        if (w == ABN_FULLSCREENAPP)
+        {
+            Find();
+            KillTimer(h, TimerFull);
+            Full(l != 0 && Filled());
+            if (l && !g_full) SetTimer(h, TimerFull, 700, nullptr);     // okno może się jeszcze powiększać
+        }
+        if (w == ABN_POSCHANGED) g_edgeKnown = false;
         Update();
         return 0;
     }
@@ -1251,7 +1301,7 @@ static void Slide(bool on)
     for (auto& h : g_hooks) if (h) { UnhookWinEvent(h); h = nullptr; }
     if (g_appbar.hWnd) { SHAppBarMessage(ABM_REMOVE, &g_appbar); g_appbar = {}; }
     if (g_strip) { RevokeDragDrop(g_strip); DestroyWindow(g_strip); g_strip = nullptr; }
-    for (UINT_PTR t : { TimerWatch, TimerPoll, TimerHover, TimerLeave, TimerShow }) KillTimer(g_window, t);
+    for (UINT_PTR t : { TimerWatch, TimerPoll, TimerHover, TimerLeave, TimerShow, TimerFull }) KillTimer(g_window, t);
     g_watching = g_near = g_over = g_held = g_showing = g_full = g_heard = g_pressed = g_scouted = false;
 }
 
