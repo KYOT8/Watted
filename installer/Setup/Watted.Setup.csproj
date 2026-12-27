@@ -15,7 +15,7 @@
     <RootNamespace>Watted.Setup</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\..\Assets\watted.ico</ApplicationIcon>
-    <Version>4.7.13</Version>
+    <Version>4.7.14</Version>
     <Product>Watted</Product>
     <Company>Maciej Adamczyk (KYOTO)</Company>
     <Authors>Maciej Adamczyk (KYOTO)</Authors>

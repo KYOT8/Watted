@@ -111,7 +111,7 @@ namespace Watted
                 {
                     var style = AppStyles.Resolve(st.Style, st.StyleAuto, st.StyleAuto && ThemeManager.SystemAppsUseLightTheme());
                     var ver = typeof(App).Assembly.GetName().Version;
-                    splash = Splash.Show(style, ThemeManager.AccentSample(st.Accent, style), ver != null ? "v" + ver.ToString(3) : "");
+                    splash = Splash.Show(style, ThemeManager.AccentSample(st.Accent, style), ver != null ? "v" + ver.Short() : "");
                 }
             }
             catch (Exception ex) { Log.Write("Splash start", ex); }

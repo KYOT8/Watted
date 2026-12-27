@@ -111,7 +111,7 @@ namespace Watted.Core
             var root = new JsonObject
             {
                 ["format"] = Marker,
-                ["app"] = "Watted " + UpdateChecker.Current.ToString(3),
+                ["app"] = "Watted " + UpdateChecker.Current.Short(),
                 ["name"] = p.Name,
                 ["created"] = p.Created.ToString("s"),
             };

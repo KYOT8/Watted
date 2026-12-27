@@ -128,7 +128,7 @@ namespace Watted.UI
         private void FbSend_Click(object sender, RoutedEventArgs e)
         {
             var reasons = _reasons.Where(r => r.Box.IsChecked == true).Select(r => Loc.T(r.Key)).ToList();
-            string ver = UpdateChecker.Current.ToString(3);
+            string ver = UpdateChecker.Current.Short();
             string body =
                 $"**{Loc.T("FbBodyVersion")}:** {ver}\n" +
                 $"**Windows:** {Environment.OSVersion.Version}\n" +

@@ -46,7 +46,7 @@ namespace Watted.Module.Tools
                 ConnectTimeout = TimeSpan.FromSeconds(8),
             };
             _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
-            _http.DefaultRequestHeaders.UserAgent.ParseAdd("Watted/" + UpdateChecker.Current.ToString(3));
+            _http.DefaultRequestHeaders.UserAgent.ParseAdd("Watted/" + UpdateChecker.Current.Short());
         }
 
         public void Dispose() => _http.Dispose();

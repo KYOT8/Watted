@@ -240,7 +240,7 @@ namespace Watted.UI
         public SpecsVM Specs { get; } = new();
         public PersonalizeVM? Personalize { get; set; }
 
-        public string VersionText { get; } = "v" + UpdateChecker.Current.ToString(3);
+        public string VersionText { get; } = "v" + UpdateChecker.Current.Short();
 
         private string _chartTitle = "";
         public string ChartTitle { get => _chartTitle; set => Set(ref _chartTitle, value); }

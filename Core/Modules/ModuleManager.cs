@@ -68,7 +68,7 @@ namespace Watted.Core.Modules
 
         public static Version AppVersion => typeof(ModuleManager).Assembly.GetName().Version ?? new Version(0, 0, 0);
 
-        private static string VersionText(Version v) => $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}";
+        private static string VersionText(Version v) => v.Short();
         public static string AppVersionText => VersionText(AppVersion);
 
         /// <summary>Adres wydania tej wersji (pliki modułów i modules.json).</summary>
@@ -147,7 +147,7 @@ namespace Watted.Core.Modules
         private static bool SameVersion(Version v)
         {
             var a = AppVersion;
-            return v.Major == a.Major && v.Minor == a.Minor && Math.Max(0, v.Build) == Math.Max(0, a.Build);
+            return v.Major == a.Major && v.Minor == a.Minor && Math.Max(0, v.Build) == Math.Max(0, a.Build) && Math.Max(0, v.Revision) == Math.Max(0, a.Revision);
         }
 
         public static bool IsInstalled(ModuleInfo m) => File.Exists(PathOf(m)) && !IsPendingRemoval(m);

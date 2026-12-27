@@ -18,7 +18,7 @@
     <Company>Maciej Adamczyk (KYOTO)</Company>
     <Copyright>© 2026 Maciej Adamczyk (KYOTO)</Copyright>
     <Description>Watted – Windows, tailored to you</Description>
-    <Version>4.7.13</Version>
+    <Version>4.7.14</Version>
 
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\watted.ico</ApplicationIcon>

@@ -24,7 +24,7 @@ namespace Watted.Core
         private static readonly Lazy<HttpClient> Http = new(() =>
         {
             var h = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            h.DefaultRequestHeaders.UserAgent.ParseAdd("Watted/" + UpdateChecker.Current.ToString(3));
+            h.DefaultRequestHeaders.UserAgent.ParseAdd("Watted/" + UpdateChecker.Current.Short());
             return h;
         });
 
@@ -66,7 +66,7 @@ namespace Watted.Core
                 throw new UpdateException("UpNoSetup");
             try { if (Directory.Exists(Folder)) Directory.Delete(Folder, true); } catch { }
             Directory.CreateDirectory(Folder);
-            string path = Path.Combine(Folder, $"Watted-Setup-{info.Version.ToString(3)}.exe");
+            string path = Path.Combine(Folder, $"Watted-Setup-{info.Version.Short()}.exe");
             string temp = path + ".download";
             try
             {

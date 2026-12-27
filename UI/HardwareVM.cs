@@ -692,7 +692,7 @@ namespace Watted.UI
         public IReadOnlyList<string> BootLines()
         {
             var d = _vm.Specs.Data;
-            var list = new List<string> { $"WATTED BIOS {UpdateChecker.Current.ToString(3)}  (C) KYOTO", "" };
+            var list = new List<string> { $"WATTED BIOS {UpdateChecker.Current.Short()}  (C) KYOTO", "" };
             if (d != null)
             {
                 list.Add("CPU     " + (d.CpuName.Length > 0 ? d.CpuName : "?"));

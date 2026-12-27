@@ -121,7 +121,7 @@ namespace Watted
             _updateTimer.Start();
 
             Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
-            _vm.AddEvent(Loc.F("EvStart", UpdateChecker.Current.ToString(3)));
+            _vm.AddEvent(Loc.F("EvStart", UpdateChecker.Current.Short()));
             _power.Start(_settings.ExpertMode);
             _vm.Settings = _settingsVm;
             _vm.Personalize = new PersonalizeVM(_settingsVm);
@@ -1213,7 +1213,7 @@ namespace Watted
             if (AutostartError != null) Motion.SetShow(AutostartError, false);
             if (HistoryInfo != null) HistoryInfo.Text = HistoryRecorder.Folder;
             if (InfoText != null)
-                InfoText.Text = $"Watted {typeof(App).Assembly.GetName().Version?.ToString(3)} · © 2026 Maciej Adamczyk (KYOTO) · " +
+                InfoText.Text = $"Watted {typeof(App).Assembly.GetName().Version?.Short()} · © 2026 Maciej Adamczyk (KYOTO) · " +
                             $"{Loc.T("InfoDriver")}: {Loc.T(SystemChecks.PawnIoInstalledCached ? "InfoInstalled" : "InfoMissing")} · " +
                             $"{Loc.T("InfoAdmin")}: {Loc.T(SystemChecks.IsAdministrator() ? "Yes" : "No")} · " +
                             $"{Loc.T("InfoSettings")}: %AppData%\\Watted";
@@ -1845,7 +1845,7 @@ namespace Watted
                 }
                 if (!UpdateChecker.IsNewer(info.Version))
                 {
-                    _settingsVm.UpdateStatus = Loc.F("UpLatest", UpdateChecker.Current.ToString(3));
+                    _settingsVm.UpdateStatus = Loc.F("UpLatest", UpdateChecker.Current.Short());
                     _vm.UpdateAvailable = false;
                     return;
                 }
@@ -1855,17 +1855,17 @@ namespace Watted
                 _updateInfo = info;
                 // wersja portable: tylko strona wydania (instalator zrobiłby drugą kopię w Program Files)
                 _vm.UpdateCanInstall = info.SetupUrl != null && UpdateInstaller.IsInstalledCopy();
-                _vm.UpdateText = Loc.F("UpBanner", info.Version.ToString(3), UpdateChecker.Current.ToString(3));
-                _settingsVm.UpdateStatus = Loc.F("UpAvailable", info.Version.ToString(3));
+                _vm.UpdateText = Loc.F("UpBanner", info.Version.Short(), UpdateChecker.Current.Short());
+                _settingsVm.UpdateStatus = Loc.F("UpAvailable", info.Version.Short());
                 if (!manual && string.Equals(_settings.UpdateSkip, info.Tag, StringComparison.OrdinalIgnoreCase)) return;
                 _vm.UpdateAvailable = true;
                 if (!_updateNotified)
                 {
                     _updateNotified = true;
                     if (_settings.NotifyEnabled && _settings.NotifyUpdate)
-                        ShowNotification(new Notification(Loc.T("NtUpdateTitle"), Loc.F("NtUpdateText", info.Version.ToString(3))));
+                        ShowNotification(new Notification(Loc.T("NtUpdateTitle"), Loc.F("NtUpdateText", info.Version.Short())));
                     else
-                        _vm.AddEvent(Loc.F("UpAvailable", info.Version.ToString(3)));
+                        _vm.AddEvent(Loc.F("UpAvailable", info.Version.Short()));
                 }
             }
             catch (Exception ex) { Log.Write("Update", ex); }
@@ -1882,7 +1882,7 @@ namespace Watted
         {
             if (_updateInfo is not { SetupUrl: not null } info || _vm.UpdateBusy) return;
             string size = info.SetupSize > 0 ? $" ({info.SetupSize / 1048576.0:0} MB)" : "";
-            if (MessageBox.Show(this, Loc.F("UpInstallAsk", info.Version.ToString(3), size), "Watted",
+            if (MessageBox.Show(this, Loc.F("UpInstallAsk", info.Version.Short(), size), "Watted",
                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             foreach (var mod in ModuleManager.LoadedModules())
             {
@@ -1905,7 +1905,7 @@ namespace Watted
                 _vm.UpdateProgress = Loc.T("UpStarting");
                 _settingsVm.UpdateStatus = _vm.UpdateProgress;
                 if (!UpdateInstaller.RunAfterExit(path)) throw new UpdateInstaller.UpdateException("UpDownloadFailed");
-                _vm.AddEvent(Loc.F("UpInstalling", info.Version.ToString(3)));
+                _vm.AddEvent(Loc.F("UpInstalling", info.Version.Short()));
                 ExitApp();
             }
             catch (UpdateInstaller.UpdateException ex)
@@ -2049,7 +2049,7 @@ namespace Watted
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             var sb = new System.Text.StringBuilder();
             var spec = _vm.Specs.Data;
-            sb.AppendLine($"Watted {UpdateChecker.Current.ToString(3)}");
+            sb.AppendLine($"Watted {UpdateChecker.Current.Short()}");
             if (spec != null)
             {
                 sb.AppendLine($"PC: {spec.ComputerName}");

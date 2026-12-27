@@ -135,7 +135,7 @@ namespace Watted.Module.Tests.Hardware
             head.Add(Loc.T("RpComputer"), d?.ComputerName);
             head.Add(Loc.T("RpKind"), d == null ? null : Loc.T(d.IsLaptop ? "RpLaptop" : "RpDesktop"));
             head.Add("Windows", d == null ? null : $"{d.OsName} {d.OsVersion}".Trim());
-            head.Add(Loc.T("RpApp"), "Watted " + UpdateChecker.Current.ToString(3));
+            head.Add(Loc.T("RpApp"), "Watted " + UpdateChecker.Current.Short());
             list.Add(head);
 
             if (On("specs") && d != null)
