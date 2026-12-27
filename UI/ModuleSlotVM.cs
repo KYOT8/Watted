@@ -93,7 +93,7 @@ namespace Watted.UI
         {
             ModuleState.Loaded or ModuleState.Ready => Loc.T("ModStateLoaded"),
             ModuleState.PendingRemoval => Loc.T("ModStatePending"),
-            ModuleState.WrongVersion => Loc.F("ModStateWrongVersion", ModuleManager.FileVersion(Info)?.ToString(3) ?? "?"),
+            ModuleState.WrongVersion => Loc.F("ModStateWrongVersion", ModuleManager.FileVersion(Info)?.Short() ?? "?"),
             ModuleState.Failed => Loc.T("ModStateFailed"),
             _ => Loc.T("ModStateMissing"),
         };
@@ -101,7 +101,7 @@ namespace Watted.UI
         /// <summary>Komunikat na karcie zakładki, gdy modułu nie ma.</summary>
         public string MissingText => ModuleManager.State(Info) switch
         {
-            ModuleState.WrongVersion => Loc.F("ModWrongVersion", ModuleManager.FileVersion(Info)?.ToString(3) ?? "?", ModuleManager.AppVersionText),
+            ModuleState.WrongVersion => Loc.F("ModWrongVersion", ModuleManager.FileVersion(Info)?.Short() ?? "?", ModuleManager.AppVersionText),
             ModuleState.Failed => Loc.F("ModFailed", ModuleManager.Error(Info) ?? "?"),
             ModuleState.PendingRemoval => Loc.T("ModPendingText"),
             _ => NeedsDriver ? Loc.T("ModMissingText") + " " + Loc.T("ModNeedsDriver") : Loc.T("ModMissingText"),

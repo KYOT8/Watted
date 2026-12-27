@@ -22,7 +22,7 @@ namespace Watted.Core
         private static readonly Lazy<HttpClient> Http = new(() =>
         {
             var h = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            h.DefaultRequestHeaders.UserAgent.ParseAdd("Watted/" + Current.ToString(3));
+            h.DefaultRequestHeaders.UserAgent.ParseAdd("Watted/" + Current.Short());
             h.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
             return h;
         });
@@ -55,7 +55,7 @@ namespace Watted.Core
                 // instalator: Watted-Setup-x.y.z.exe z tego repozytorium (adres, rozmiar, suma SHA-256)
                 string? setupUrl = null, sha = null;
                 long size = 0;
-                string wanted = $"Watted-Setup-{Normalize(version).ToString(3)}.exe";
+                string wanted = $"Watted-Setup-{Normalize(version).Short()}.exe";
                 if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var a in assets.EnumerateArray())
@@ -81,6 +81,10 @@ namespace Watted.Core
 
         public static bool IsNewer(Version v) => Normalize(v) > Current;
 
-        private static Version Normalize(Version v) => new(v.Major, v.Minor, Math.Max(0, v.Build));
+        private static Version Normalize(Version v) => new(v.Major, v.Minor, Math.Max(0, v.Build), Math.Max(0, v.Revision));
+
+        /// <summary>"4.7.14", a przy samej poprawce "4.7.14.1".</summary>
+        public static string Short(this Version v) =>
+            v.Revision > 0 ? $"{v.Major}.{v.Minor}.{v.Build}.{v.Revision}" : $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}";
     }
 }

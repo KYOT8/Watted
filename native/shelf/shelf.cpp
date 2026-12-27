@@ -6,9 +6,9 @@
 // Plik zostaje w swoim folderze, półka pamięta tylko, gdzie leży. Przenosi albo kopiuje go dopiero program, do którego trafi.
 //
 // Skąd wiadomo, że ktoś przeciąga plik: Windows zgłasza przejęcie myszy przez okno OLE i pokazanie okienka z ikoną przy kursorze.
-// Wtedy, i tylko dopóki trzymany jest przycisk, półka patrzy, czy kursor zbliżył się do dołu ekranu. Poza tym śpi.
-// Nie każde wydanie Windows to zgłasza. Dopóki zgłoszenie ani razu nie przyszło, półka co chwilę sprawdza, czy trzymany jest przycisk,
-// a gdy ktoś ciągnie coś do dołu ekranu, wystawia na ten czas niewidoczny cel (Scout), który rozpoznaje pliki.
+// Wtedy, i tylko dopóki trzymany jest przycisk, półka patrzy, czy kursor zbliżył się do dołu ekranu.
+// Nie każde wydanie Windows to zgłasza, a bywa, że zgłasza ciągnięcie z jednego okna, a z pulpitu już nie. Dlatego półka co chwilę sprawdza też,
+// czy trzymany jest przycisk, a gdy ktoś ciągnie coś do dołu ekranu, podkłada pod kursor niewidoczny cel (Scout), który rozpoznaje pliki.
 // Przy puszczonym przycisku nic nie leży na krawędzi ekranu, bo to po niej Windows wysuwa chowany pasek zadań.
 //
 // Wygląd, teksty i lista widżetów przychodzą od Watted (WM_COPYDATA): wiersze "nazwa <TAB> wartość".
@@ -80,12 +80,12 @@ static Look g_look;
 static std::vector<Item> g_items;
 static int g_nextId = 1;
 static Spring g_open, g_seen, g_wide;
-static bool g_animating, g_watching, g_near, g_over, g_refused, g_held, g_showing, g_full, g_out, g_proven, g_tracking, g_ready;
+static bool g_animating, g_watching, g_near, g_over, g_refused, g_held, g_showing, g_full, g_out, g_tracking, g_ready;
 static bool g_slide;                // półka nad paskiem włączona (same widżety działają też bez niej)
 static bool g_handing;              // trwa przeciąganie z widżetu
-static bool g_heard;                // to przeciąganie zgłosił sam Windows
 static bool g_pressed, g_scouted;   // sprawdzanie przycisku bez zgłoszeń: trzymany; wiadomo już, co jest ciągnięte
 static POINT g_pressedAt;
+static ULONGLONG g_laidAt;           // od kiedy cel leży pod kursorem
 static int g_hot = -1, g_press = -1;
 static bool g_hotClose, g_pressClose;
 static POINT g_pressAt;
@@ -113,7 +113,7 @@ static std::string ToUtf8(const std::wstring& s) { std::string u((size_t)WideCha
 static void Save()
 {
     if (g_file.empty()) return;
-    std::string text = g_proven ? "#1\n" : "#0\n";
+    std::string text;
     for (auto& i : g_items) text += ToUtf8(i.path) + "\n";
     const std::wstring next = g_file + L".new";
     HANDLE f = CreateFileW(next.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
@@ -267,14 +267,17 @@ static bool Filled()
 {
     RECT r{};
     const HWND h = GetForegroundWindow();
-    return h && GetWindowRect(h, &r) && r.left <= g_screen.left && r.top <= g_screen.top && r.right >= g_screen.right && r.bottom >= g_screen.bottom;
+    wchar_t name[24]{};
+    if (h) GetClassNameW(h, name, 24);
+    // pulpit też zajmuje cały ekran
+    return h && wcscmp(name, L"Progman") && wcscmp(name, L"WorkerW") && GetWindowRect(h, &r) && r.left <= g_screen.left && r.top <= g_screen.top && r.right >= g_screen.right && r.bottom >= g_screen.bottom;
 }
 
 static void Full(bool on)
 {
     if (on == g_full) return;
     g_full = on;
-    if (!on && !g_proven && g_slide) SetCoalescableTimer(g_window, TimerPoll, 100, nullptr, 50);
+    if (!on && g_slide) SetCoalescableTimer(g_window, TimerPoll, 100, nullptr, 50);
 }
 
 // Dolna krawędź półki: góra paska zadań, a gdy jest schowany albo stoi gdzie indziej - dół ekranu.
@@ -302,8 +305,11 @@ static bool Near(bool already)
 {
     POINT p{};
     GetCursorPos(&p);
-    const double more = already ? 60 : 0, half = max<double>(g_wide.to / 2, 180) + 110 + more;
-    return p.y > Floor() - (PanelH + 70 + more) * g_scale && p.y <= g_screen.bottom && std::fabs(p.x - Middle()) < half * g_scale;
+    // gdy pod spodem stoi drugi monitor, kursor łatwo zjeżdża za krawędź
+    if (p.x < g_screen.left || p.x >= g_screen.right || p.y > g_screen.bottom + (already ? 160 : 60) * g_scale) return false;
+    // nad środkiem paska półka wysuwa się wcześniej, z boku dopiero tuż przy dole; wysunięta czeka, aż kursor odjedzie w górę
+    const bool middle = std::fabs(p.x - Middle()) < (max<double>(g_wide.to / 2, 180) + 110) * g_scale;
+    return p.y > Floor() - (already ? PanelH + 130 : middle ? PanelH + 70 : 60) * g_scale;
 }
 
 // ------------------------------------------------------------------ rysowanie
@@ -505,23 +511,24 @@ static void Paint()
 
 static bool Opened() { return g_near || g_over || g_held || g_showing; }
 
-// Niewidoczny cel w miejscu, gdzie wysuwa się półka; leży tam tylko w trakcie ciągnięcia czegoś myszą.
+// Niewidoczny cel pod kursorem; leży tam tylko w trakcie ciągnięcia czegoś myszą i tylko do chwili, gdy wiadomo, co to jest.
 static void Lay(bool on)
 {
     if (!g_strip) return;
     if (!on) { if (IsWindowVisible(g_strip)) ShowWindow(g_strip, SW_HIDE); return; }
-    const int half = (int)std::lround((max<double>(g_wide.to / 2, 180) + 110) * g_scale), tall = (int)std::lround((PanelH + 70) * g_scale), floor = Floor();
-    SetWindowPos(g_strip, HWND_TOPMOST, Middle() - half, floor - tall, 2 * half, tall, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    POINT p{};
+    GetCursorPos(&p);
+    const int half = (int)std::lround(120 * g_scale);
+    SetWindowPos(g_strip, HWND_TOPMOST, p.x - half, p.y - half, 2 * half, 2 * half, SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 
 static bool Pressed() { return GetAsyncKeyState(VK_LBUTTON) < 0 || GetAsyncKeyState(VK_RBUTTON) < 0; }
 
 static void PollIn(UINT ms) { SetCoalescableTimer(g_window, TimerPoll, ms, nullptr, ms / 2); }
 
-// Zastępstwo za zgłoszenia Windows. Bez ruchu myszy i klawiatury zagląda rzadziej, a przy pełnym ekranie wcale.
+// Uzupełnienie zgłoszeń Windows. Bez ruchu myszy i klawiatury zagląda rzadziej, a przy pełnym ekranie wcale.
 static void Poll()
 {
-    if (g_proven) { KillTimer(g_window, TimerPoll); Lay(false); if (g_strip) { RevokeDragDrop(g_strip); DestroyWindow(g_strip); g_strip = nullptr; } return; }
     if (g_full) { KillTimer(g_window, TimerPoll); Lay(false); return; }
     const bool down = Pressed();
     POINT p{};
@@ -530,6 +537,7 @@ static void Poll()
     {
         Lay(false);
         g_pressed = g_scouted = false;
+        g_laidAt = 0;
         LASTINPUTINFO last{ sizeof last, 0 };
         GetLastInputInfo(&last);
         PollIn(!down && GetTickCount() - last.dwTime > 3000 ? 400 : 100);
@@ -537,7 +545,14 @@ static void Poll()
     }
     if (!g_pressed) { g_pressed = true; g_pressedAt = p; Find(); }
     // zwykłe kliknięcie nie odjeżdża tak daleko
-    else if (!g_scouted && std::hypot(p.x - g_pressedAt.x, p.y - g_pressedAt.y) > 24 * g_scale) Lay(Near(false));
+    else if (!g_scouted && std::hypot(p.x - g_pressedAt.x, p.y - g_pressedAt.y) > 24 * g_scale)
+    {
+        const bool near_ = Near(false);
+        if (near_ && !g_laidAt) g_laidAt = GetTickCount64();
+        // plik zgłasza się od razu; kto przesuwa okno albo zaznacza tekst, nie potrzebuje celu pod kursorem
+        if (near_ && GetTickCount64() - g_laidAt > 1500) g_scouted = true;
+        Lay(near_ && !g_scouted);
+    }
     PollIn(40);
 }
 
@@ -595,7 +610,7 @@ static void Watch()
     if (!down || g_out)
     {
         KillTimer(g_window, TimerWatch);
-        g_watching = g_near = g_refused = g_heard = false;
+        g_watching = g_near = g_refused = false;
         Update();
         return;
     }
@@ -615,37 +630,12 @@ static void DragBegan()
     SetTimer(g_window, TimerWatch, 40, nullptr);
 }
 
-// Co Windows zgłasza w trakcie ciągnięcia, gdy nie zgłasza tego, na co czeka półka. Trafia do shelf.log, żeby dało się ją tego nauczyć.
-static std::vector<std::wstring> g_names;
-static bool g_noted;
-
-static void Heard(const wchar_t* name, DWORD event)
-{
-    if (g_noted || g_names.size() >= 40 || wcsncmp(name, L"Watted", 6) == 0 || !Pressed()) return;
-    std::wstring n = std::wstring(event == EVENT_OBJECT_SHOW ? L"show " : L"capture ") + name;
-    if (std::find(g_names.begin(), g_names.end(), n) == g_names.end()) g_names.push_back(std::move(n));
-}
-
-static void Note()
-{
-    if (g_noted || g_file.empty()) return;
-    g_noted = true;
-    std::string text = "files dragged, Windows reported:\n";
-    for (auto& n : g_names) text += ToUtf8(n) + "\n";
-    HANDLE f = CreateFileW((g_file.substr(0, g_file.size() - 3) + L"log").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return;
-    DWORD done = 0;
-    WriteFile(f, text.data(), (DWORD)text.size(), &done, nullptr);
-    CloseHandle(f);
-}
-
 static void CALLBACK OnEvent(HWINEVENTHOOK, DWORD event, HWND h, LONG object, LONG, DWORD, DWORD)
 {
-    if ((g_watching && (g_heard || g_proven)) || !h || object != OBJID_WINDOW) return;
+    if (g_watching || !h || object != OBJID_WINDOW) return;
     wchar_t name[24]{};
     GetClassNameW(h, name, 24);
-    if (wcscmp(name, event == EVENT_OBJECT_SHOW ? L"SysDragImage" : L"CLIPBRDWNDCLASS") == 0) { DragBegan(); g_heard = g_watching && !g_handing; }
-    else if (!g_proven) Heard(name, event);
+    if (wcscmp(name, event == EVENT_OBJECT_SHOW ? L"SysDragImage" : L"CLIPBRDWNDCLASS") == 0) DragBegan();
 }
 
 // ------------------------------------------------------------------ upuszczanie na półkę
@@ -700,7 +690,6 @@ public:
         *effect = _allowed;
         if (_allowed)
         {
-            if (g_heard && !g_proven) { g_proven = true; Save(); }
             KillTimer(g_window, TimerLeave);
             g_over = true;
             Say(data, 6 /*DROPIMAGE_LABEL*/, g_look.put);
@@ -1203,7 +1192,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l)
     case MsgScout:
         g_scouted = true;
         Lay(false);
-        if (w) { DragBegan(); Note(); Watch(); }
+        if (w) { DragBegan(); Watch(); }
         return 0;
     case MsgBar:
         // Windows mówi, kiedy program zajął cały ekran - półka schodzi grze i filmowi z drogi
@@ -1241,7 +1230,7 @@ static void Prepare()
         if (end == text.npos) end = text.size();
         std::wstring line = text.substr(at, end - at);
         at = end + 1;
-        if (line == L"#1") g_proven = true; else if (!line.empty() && line[0] != L'#') paths.push_back(std::move(line));
+        if (!line.empty() && line[0] != L'#') paths.push_back(std::move(line));
     }
     Add(paths, false);
 }
@@ -1284,7 +1273,7 @@ static void Slide(bool on)
     g_slide = on;
     if (on)
     {
-        if (!g_proven && (g_strip = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, StripClass, L"Watted", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, g_module, nullptr)))
+        if ((g_strip = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, StripClass, L"Watted", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, g_module, nullptr)))
         {
             SetLayeredWindowAttributes(g_strip, 0, 1, LWA_ALPHA);
             RegisterDragDrop(g_strip, &g_scout);
@@ -1302,7 +1291,7 @@ static void Slide(bool on)
     if (g_appbar.hWnd) { SHAppBarMessage(ABM_REMOVE, &g_appbar); g_appbar = {}; }
     if (g_strip) { RevokeDragDrop(g_strip); DestroyWindow(g_strip); g_strip = nullptr; }
     for (UINT_PTR t : { TimerWatch, TimerPoll, TimerHover, TimerLeave, TimerShow, TimerFull }) KillTimer(g_window, t);
-    g_watching = g_near = g_over = g_held = g_showing = g_full = g_heard = g_pressed = g_scouted = false;
+    g_watching = g_near = g_over = g_held = g_showing = g_full = g_pressed = g_scouted = false;
 }
 
 static void Close()

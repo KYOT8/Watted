@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.7.14
+- **The file shelf slides out for every drag.** It had two ways to notice a drag, and once the first one worked, the second was turned off for good. On some computers dragging a file from the desktop was then never noticed, while dragging from a window was. Both work all the time now
+- The shelf also reacts along the whole bottom edge of the taskbar's screen, not only in the middle, when a file is dragged straight onto the taskbar, and when the cursor slips onto a monitor below
+- Versions can have a fourth number for small fixes, e.g. 4.7.14.1
+
 ## 4.7.13
 - **The file shelf works with a monitor below the main one.** A hidden taskbar lies almost entirely beyond the edge of its screen, on the monitor underneath, so the shelf opened there and did not react to files dragged to the taskbar. It now stays on the taskbar's screen and uses that screen's scale
 - The same fix for everything else tied to the taskbar: Watted readings no longer move to the monitor below when the taskbar hides. A video or game in full screen on another monitor no longer hides the readings and the shelf or stops the clock

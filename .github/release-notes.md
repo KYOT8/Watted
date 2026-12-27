@@ -1,17 +1,13 @@
 **Fixes**
-- The file shelf works with a monitor below the main one. It opens on the taskbar's screen and reacts to files dragged to the taskbar again
-- Watted readings no longer move to the monitor below when the taskbar hides
-- A video or game in full screen on another monitor no longer hides the shelf and readings or stops the clock
-- Opening Watted's quick settings or calendar closes the Start menu, as in Windows
+- The file shelf slides out for every dragged file, also from the desktop. On some computers it stopped noticing them
+- It reacts along the whole bottom edge of the taskbar's screen, not only in the middle, and when a file is dragged straight onto the taskbar
 
 Full list: [CHANGELOG](https://github.com/KYOT8/Watted/blob/main/CHANGELOG.md)
 
 ---
 
 **Poprawki**
-- Półka na pliki działa z monitorem ustawionym pod głównym. Wysuwa się na ekranie z paskiem zadań i znów reaguje na przeciągane do niego pliki
-- Odczyty Watted nie przeskakują na dolny monitor, gdy pasek się chowa
-- Film albo gra na pełnym ekranie na drugim monitorze nie chowa półki i odczytów ani nie zatrzymuje zegara
-- Otwarcie szybkich ustawień albo kalendarza Watted zamyka menu Start, tak jak w Windows
+- Półka na pliki wysuwa się przy każdym przeciąganym pliku, także z pulpitu. Na niektórych komputerach przestawała je zauważać
+- Reaguje przy całym dole ekranu z paskiem zadań, nie tylko na środku, oraz gdy plik trafia prosto na pasek
 
-**Pobierz / Download:** `Watted-Setup-4.7.13.exe`
+**Pobierz / Download:** `Watted-Setup-4.7.14.exe`

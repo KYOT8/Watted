@@ -938,7 +938,7 @@ namespace Watted.Setup
 
         // ------------------------------------------------------------------ wersje
 
-        /// <summary>Porównanie wersji "3.4.0" / "3.5.0" (brak = starsza).</summary>
+        /// <summary>Porównanie wersji "3.5.0" / "3.5.0.1" (brak = starsza).</summary>
         private static int Compare(string? a, string b)
         {
             if (a == null || !Version.TryParse(a, out var va)) return -1;
@@ -946,6 +946,6 @@ namespace Watted.Setup
             return Norm(va).CompareTo(Norm(vb));
         }
 
-        private static Version Norm(Version v) => new Version(v.Major, v.Minor, Math.Max(0, v.Build));
+        private static Version Norm(Version v) => new Version(v.Major, v.Minor, Math.Max(0, v.Build), Math.Max(0, v.Revision));
     }
 }

@@ -17,7 +17,7 @@
     <Authors>Maciej Adamczyk (KYOTO)</Authors>
     <Company>Maciej Adamczyk (KYOTO)</Company>
     <Copyright>© 2026 Maciej Adamczyk (KYOTO)</Copyright>
-    <Version>4.7.13</Version>
+    <Version>4.7.14</Version>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <DebugType>embedded</DebugType>
     <SatelliteResourceLanguages>en;pl</SatelliteResourceLanguages>
