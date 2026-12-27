@@ -15,9 +15,8 @@ repository. Nothing is built or signed on a developer's personal machine for pub
   - Author and maintainer: Maciej Adamczyk (KYOTO) (sole committer)
   - Reviewers: the author reviews every change (including any pull requests) before merging
   - Approvers: the author approves each release signing request
-- **Privacy:** Watted does not collect or send any data. It makes a network connection only when the
-  user clicks "Install automatically" for the PawnIO driver (download from github.com/namazso).
-  Optional power history is stored locally in `%AppData%\Watted\history` and never leaves the computer.
+- **Privacy:** Watted does not collect any data and has no telemetry. It connects to the internet to check for a
+  new version (can be turned off) and for features the user turns on. Full list: [docs/privacy.md](docs/privacy.md).
 
 ## Polski
 
@@ -29,6 +28,6 @@ tagiem commitów tego publicznego repozytorium.
   wydania mogą być podpisane własnym certyfikatem autora albo niepodpisane.
 - **Co jest podpisywane:** `Watted.exe`, instalator i deinstalator. `PawnIO_setup.exe` jest dołączany
   bez zmian, z oryginalnym podpisem autora (namazso).
-- **Prywatność:** Watted nie zbiera ani nie wysyła żadnych danych. Łączy się z internetem tylko wtedy,
-  gdy użytkownik kliknie „Zainstaluj automatycznie” przy sterowniku PawnIO. Opcjonalna historia poboru
-  jest zapisywana lokalnie w `%AppData%\Watted\history` i nigdy nie opuszcza komputera.
+- **Prywatność:** Watted nie zbiera żadnych danych i nie ma telemetrii. Łączy się z internetem, żeby sprawdzić
+  nową wersję (można to wyłączyć), i przy funkcjach, które użytkownik sam włączy. Pełna lista:
+  [docs/privacy.pl.md](docs/privacy.pl.md).

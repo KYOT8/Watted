@@ -29,6 +29,10 @@ namespace Watted.Core
 
         public string Source { get; private set; } = "-";
 
+        /// <summary>Przy następnym odczycie otwiera sterownik baterii od nowa (po wybudzeniu komputera).</summary>
+        public void Reopen() => _reopen = true;
+        private volatile bool _reopen;
+
         /// <summary>Zwraca null, jeśli komputer nie ma baterii.</summary>
         public BatteryReading? Read()
         {
@@ -144,10 +148,11 @@ namespace Watted.Core
         private void EnsureNative(bool systemSaysNoBattery)
         {
             // Pierwsza próba od razu; potem ponowne skanowanie co 30 s, jeśli system widzi baterię a my nie
-            bool needScan = !_nativeTried ||
+            bool needScan = !_nativeTried || _reopen ||
                             (_native is { Count: 0 } && !systemSaysNoBattery && (DateTime.Now - _lastRescan).TotalSeconds > 30);
             if (!needScan) return;
             _nativeTried = true;
+            _reopen = false;
             _lastRescan = DateTime.Now;
             try
             {

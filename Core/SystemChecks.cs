@@ -1,4 +1,3 @@
-using System;
 using System.Security.Principal;
 using Microsoft.Win32;
 
@@ -27,14 +26,23 @@ namespace Watted.Core
 
         public static void RefreshPawnIo() => _pawnIo = IsPawnIoInstalled();
 
+        /// <summary>
+        /// PawnIO jest zainstalowany, gdy ma swój wpis w "Aplikacjach" - tak samo sprawdza to biblioteka czujników.
+        /// Klucz usługi się do tego nie nadaje: Windows zostawia go po odinstalowaniu sterownika.
+        /// </summary>
         public static bool IsPawnIoInstalled()
         {
-            try
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
             {
-                using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\PawnIO");
-                return key != null;
+                try
+                {
+                    using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+                    using var key = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO");
+                    if (key?.GetValue("DisplayVersion") is string { Length: > 0 }) return true;
+                }
+                catch { }
             }
-            catch { return false; }
+            return false;
         }
     }
 }

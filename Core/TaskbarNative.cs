@@ -82,6 +82,12 @@ namespace Watted.Core
                 if (SHQueryUserNotificationState(out int state) == 0 && state is 3 or 4)
                     return true;
 
+                // zmaksymalizowane okno (przy automatycznie chowanym pasku zajmuje cały ekran) albo okno z paskiem tytułu
+                // to zwykła praca, a nie gra / film na pełnym ekranie
+                if (IsZoomed(fg)) return false;
+                long style = GetWindowLongPtr(fg, GWL_STYLE).ToInt64();
+                if ((style & WS_CAPTION) == WS_CAPTION) return false;
+
                 if (!GetWindowRect(fg, out var wr)) return false;
                 IntPtr mon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
                 var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
@@ -126,10 +132,16 @@ namespace Watted.Core
 
         public delegate void WinEventDelegate(IntPtr hook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint thread, uint time);
         public const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
-        public const uint EVENT_OBJECT_REORDER = 0x8004;
 
         public static IntPtr HookForeground(WinEventDelegate callback) =>
             SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, callback, 0, 0, 0 /* OUTOFCONTEXT */);
+
+        /// <summary>Ruch i zmiana rozmiaru okien z wątku podanego okna (chowany pasek jeździ).</summary>
+        public static IntPtr HookMoves(IntPtr window, WinEventDelegate callback)
+        {
+            uint thread = GetWindowThreadProcessId(window, out uint pid);
+            return SetWinEventHook(0x800B, 0x800B /*OBJECT_LOCATIONCHANGE*/, IntPtr.Zero, callback, pid, thread, 0);
+        }
 
         public static void Unhook(IntPtr hook)
         {
@@ -147,40 +159,66 @@ namespace Watted.Core
             SetWindowPos(hwnd, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
         }
 
-        /// <summary>
-        /// Ustawia pasek zadań jako właściciela okna. Okno podrzędne Windows zawsze trzyma nad
-        /// właścicielem, więc gdy pasek wychodzi na wierzch (klawisz Windows, kliknięcie), widżet idzie razem z nim.
-        /// Zwraca uchwyt paska (do wykrycia restartu Eksploratora).
-        /// </summary>
-        public static IntPtr AttachToTaskbar(IntPtr hwnd)
-        {
-            IntPtr tray = FindWindow("Shell_TrayWnd", null);
-            if (tray != IntPtr.Zero) SetWindowLongPtr(hwnd, GWLP_HWNDPARENT, tray);
-            return tray;
-        }
-
         public static IntPtr TaskbarHandle() => FindWindow("Shell_TrayWnd", null);
 
-        public static void MakeToolWindow(IntPtr hwnd)
+        /// <summary>Pasek główny i paski na innych monitorach.</summary>
+        public static IEnumerable<IntPtr> Taskbars()
+        {
+            var main = TaskbarHandle();
+            if (main != IntPtr.Zero) yield return main;
+            for (var h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero;) yield return h;
+        }
+
+        public static void MakeToolWindow(IntPtr hwnd, bool topmost = true)
         {
             long ex = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
-            ex |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST;
+            ex |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+            if (topmost) ex |= WS_EX_TOPMOST;
             ex &= ~WS_EX_APPWINDOW;
             SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(ex));
         }
 
+        /// <summary>Kliknięcia przechodzą przez okno do tego, co jest pod spodem (nakładka zablokowana).</summary>
+        public static void SetClickThrough(IntPtr hwnd, bool on)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            long ex = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
+            ex = on ? ex | WS_EX_TRANSPARENT | WS_EX_LAYERED : ex & ~WS_EX_TRANSPARENT;
+            SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(ex));
+        }
+
+        private const long WS_EX_TRANSPARENT = 0x20, WS_EX_LAYERED = 0x80000;
+
         public static RECT WindowRect(IntPtr hwnd) => GetWindowRect(hwnd, out var r) ? r : default;
+
+        /// <summary>Czy w Windows włączone jest "Automatycznie ukrywaj pasek zadań".</summary>
+        public static bool IsAutoHide()
+        {
+            IntPtr tray = FindWindow("Shell_TrayWnd", null);
+            if (tray == IntPtr.Zero) return false;
+            var abd = new APPBARDATA { cbSize = Marshal.SizeOf<APPBARDATA>(), hWnd = tray };
+            return ((long)SHAppBarMessage(ABM_GETSTATE, ref abd) & ABS_AUTOHIDE) != 0;
+        }
+
+        /// <summary>Prostokąt monitora, na którym leży okno.</summary>
+        public static RECT MonitorRect(IntPtr hwnd)
+        {
+            IntPtr mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            return GetMonitorInfo(mon, ref mi) ? mi.rcMonitor : default;
+        }
 
         public static (int X, int Y) CursorPos() => GetCursorPos(out var p) ? (p.X, p.Y) : (0, 0);
 
         // ---------------------------------------------------------------- P/Invoke
 
         private const uint ABM_GETTASKBARPOS = 5;
+        private const uint ABM_GETSTATE = 4;
+        private const long ABS_AUTOHIDE = 1;
         private const uint MONITOR_DEFAULTTONEAREST = 2;
         private static readonly IntPtr HWND_TOPMOST = new(-1);
         private const uint SWP_NOSIZE = 0x0001, SWP_NOACTIVATE = 0x0010, SWP_NOOWNERZORDER = 0x0200;
         private const int GWL_EXSTYLE = -20;
-        private const int GWLP_HWNDPARENT = -8;
         private const long WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOPMOST = 0x8, WS_EX_APPWINDOW = 0x40000;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -222,6 +260,9 @@ namespace Watted.Core
         [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT p);
         [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+        [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
+        private const int GWL_STYLE = -16;
+        private const long WS_CAPTION = 0x00C00000;
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
     }
 }

@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Moduł "Testy": osobna biblioteka ładowana przez Watted z folderu modules\ (instaluje się opcjonalnie). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- lista ekranów w teście monitora -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>Watted.Module.Tests</AssemblyName>
+    <RootNamespace>Watted.Module.Tests</RootNamespace>
+    <Product>Watted</Product>
+    <Authors>Maciej Adamczyk (KYOTO)</Authors>
+    <Company>Maciej Adamczyk (KYOTO)</Company>
+    <Copyright>© 2026 Maciej Adamczyk (KYOTO)</Copyright>
+    <Version>4.7.12</Version>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <DebugType>embedded</DebugType>
+    <SatelliteResourceLanguages>en;pl</SatelliteResourceLanguages>
+    <!-- bez kopiowania zależności: wszystko (Watted, .NET, WPF) jest już w Watted.exe -->
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <!-- zależności Watted.dll (np. System.Management z biblioteki czujników) są w Watted.exe - różnice wersji nie mają znaczenia -->
+    <NoWarn>$(NoWarn);MSB3277</NoWarn>
+  </PropertyGroup>
+
+  <!-- Watted.dll zbudowany wcześniej (scripts\build.ps1 podaje ścieżkę w WattedDll); nie kopiujemy go - jest w Watted.exe -->
+  <PropertyGroup>
+    <WattedDll Condition="'$(WattedDll)' == ''">$(MSBuildThisFileDirectory)..\..\bin\Release\net8.0-windows\win-x64\Watted.dll</WattedDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Watted">
+      <HintPath>$(WattedDll)</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+  <Target Name="CheckWattedDll" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(WattedDll)')" Text="Nie ma Watted.dll ($(WattedDll)) - najpierw zbuduj Watted.csproj albo podaj -p:WattedDll=..." />
+  </Target>
+
+</Project>

@@ -57,7 +57,7 @@ namespace Watted.UI
                 Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 3, Opacity = 0.35 },
                 Cursor = Cursors.Hand,
             };
-            card.SetResourceReference(Border.BackgroundProperty, "CardBrush");
+            card.SetResourceReference(Border.BackgroundProperty, "PopupBrush");
             card.SetResourceReference(Border.BorderBrushProperty, "CardBorderBrush");
 
             var grid = new Grid();

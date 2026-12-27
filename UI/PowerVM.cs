@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading.Tasks;
 using Watted.Core;
 
 namespace Watted.UI
@@ -84,7 +86,33 @@ namespace Watted.UI
         internal void Relocalize() { Raise(nameof(Name)); Raise(nameof(Description)); }
     }
 
-    /// <summary>Zakładka "Tryby mocy".</summary>
+    /// <summary>Reguła aplikacji na liście (program → tryb).</summary>
+    public sealed class RuleVM : ObservableObject
+    {
+        public RuleVM(PowerVM owner, AppRule rule)
+        {
+            Rule = rule;
+            RemoveCommand = new RelayCommand(() => owner.RemoveRule(this));
+        }
+
+        public AppRule Rule { get; }
+        public string Process => Rule.Process;
+        public string ProfileName => Loc.T("Pf_" + Rule.Profile);
+        public RelayCommand RemoveCommand { get; }
+
+        private bool _isActive;
+        public bool IsActive { get => _isActive; set => Set(ref _isActive, value); }
+        public void Relocalize() => Raise(nameof(ProfileName));
+    }
+
+    /// <summary>Podpowiedź przy dodawaniu reguły: uruchomiony program z oknem.</summary>
+    public sealed class AppSuggestionVM
+    {
+        public AppSuggestionVM(string name, Action<string> pick) { Name = name; PickCommand = new RelayCommand(() => pick(name)); }
+        public string Name { get; }
+        public RelayCommand PickCommand { get; }
+    }
+
     public sealed class PowerVM : ObservableObject
     {
         private readonly AppSettings _settings;
@@ -101,7 +129,16 @@ namespace Watted.UI
             Profiles.Add(new ProfileVM(this, "quiet", "", "efficiency", 80, false));
             Profiles.Add(new ProfileVM(this, "balanced", "", "balanced", 100, true));
             Profiles.Add(new ProfileVM(this, "performance", "", "performance", 100, true));
+            foreach (var r in settings.Rules) Rules.Add(new RuleVM(this, r));
+            AddRuleCommand = new RelayCommand(AddRule);
+            ToggleAddCommand = new RelayCommand(() => ShowAddRule = !ShowAddRule);
         }
+
+        /// <summary>Zdarzenia do dziennika (zmiana trybu, reguły).</summary>
+        public event Action<string>? Event;
+
+        public bool CanSleep { get; } = QuickActions.CanSleep;
+        public bool CanHibernate { get; } = QuickActions.CanHibernate;
 
         public ObservableCollection<ProfileVM> Profiles { get; } = new();
         public ObservableCollection<PlanVM> Plans { get; } = new();
@@ -143,11 +180,13 @@ namespace Watted.UI
             Raise(nameof(ShowPlans));
 
             ReadState();
+            RefreshBrightness();
         }
 
         /// <summary>Co kilka sekund: coś mogło zostać zmienione w Windows.</summary>
         public void Poll()
         {
+            RefreshBrightness();
             var a = PowerPlans.Active();
             if (a != null && a != _active && Plans.All(p => p.Id != a)) { Refresh(); return; }
             if (a != _active)
@@ -189,6 +228,32 @@ namespace Watted.UI
             }
             Log.Write($"Profile {p.Key} ({(_onAc ? "AC" : "DC")})");
             ReadState();
+            Event?.Invoke(Loc.F("EvProfile", p.Name));
+        }
+
+        /// <summary>Bieżący tryb Watted ("" = ustawienia własne).</summary>
+        public string CurrentProfileKey => _profileKey;
+
+        /// <summary>Wybór trybu z menu ikony albo skrótem klawiszowym.</summary>
+        public string? SelectProfile(string key)
+        {
+            _active = PowerPlans.Active();
+            ReadState();
+            var p = Profiles.FirstOrDefault(x => x.Key == key);
+            if (p == null) return null;
+            ApplyProfile(p, userChoice: true);
+            return p.Name;
+        }
+
+        /// <summary>Następny tryb (Eko → Cichy → Zrównoważony → Wydajny → Eko…).</summary>
+        public string? NextProfile()
+        {
+            _active = PowerPlans.Active();
+            ReadState();
+            int i = Profiles.ToList().FindIndex(x => x.Key == _profileKey);
+            var p = Profiles[(i + 1) % Profiles.Count];
+            ApplyProfile(p, userChoice: true);
+            return p.Name;
         }
 
         /// <summary>Który tryb pasuje do obecnych ustawień (dla bieżącego źródła zasilania).</summary>
@@ -226,7 +291,7 @@ namespace Watted.UI
                 ReadState();
             }
             if (!hasBattery) return;
-            if (_lastOnAc != null && _lastOnAc != onAc && _settings.PowerAuto) ApplyAuto();
+            if (_lastOnAc != null && _lastOnAc != onAc && _settings.PowerAuto && _activeRule == null) ApplyAuto();
             _lastOnAc = onAc;
         }
 
@@ -277,7 +342,10 @@ namespace Watted.UI
 
         private void AddPlan(Guid template, string name)
         {
-            if (PowerPlans.Duplicate(template) == null) { ShowError?.Invoke(Loc.F("PwErrAdd", name)); return; }
+            var created = PowerPlans.Duplicate(template);
+            if (created == null) { ShowError?.Invoke(Loc.F("PwErrAdd", name)); return; }
+            // zapamiętujemy plan, żeby deinstalator mógł go na życzenie usunąć
+            if (!_settings.CreatedPlans.Contains(created.Value.ToString())) { _settings.CreatedPlans.Add(created.Value.ToString()); _settings.Save(); }
             Refresh();
         }
 
@@ -299,6 +367,7 @@ namespace Watted.UI
             {
                 if (!Set(ref _expert, value)) return;
                 Raise(nameof(ShowPlans));
+                RaiseShown();
                 UpdateLimiterState();
             }
         }
@@ -329,9 +398,14 @@ namespace Watted.UI
         private bool _reading;
 
         public bool HasSettings { get => _hasSettings; private set => Set(ref _hasSettings, value); }
-        public bool HasBoost { get => _hasBoost; private set => Set(ref _hasBoost, value); }
-        public bool HasEpp { get => _hasEpp; private set => Set(ref _hasEpp, value); }
-        public bool HasMin { get => _hasMin; private set => Set(ref _hasMin, value); }
+        public bool HasBoost { get => _hasBoost; private set { if (Set(ref _hasBoost, value)) RaiseShown(); } }
+        public bool BoostSimple => HasBoost && !Expert;
+        public bool BoostModes => HasBoost && Expert;
+        public bool MinShown => HasMin && Expert;
+        public bool EppShown => HasEpp && Expert;
+        private void RaiseShown() { foreach (var n in new[] { nameof(BoostSimple), nameof(BoostModes), nameof(MinShown), nameof(EppShown) }) Raise(n); }
+        public bool HasEpp { get => _hasEpp; private set { if (Set(ref _hasEpp, value)) RaiseShown(); } }
+        public bool HasMin { get => _hasMin; private set { if (Set(ref _hasMin, value)) RaiseShown(); } }
 
         // --- edytujemy ustawienia jednego źródła zasilania naraz (przełącznik Zasilacz / Bateria)
         private string _editSource = "ac";
@@ -718,8 +792,206 @@ namespace Watted.UI
             return Loc.F("PwHours", s / 3600);
         }
 
+        // ================================================================== jasność ekranu (laptop)
+
+        private bool _brightnessSupported, _brightnessLoading, _brightnessWriting, _brightnessReading;
+        private int _brightness;
+        private int? _pendingBrightness;
+        private DateTime _brightnessChanged = DateTime.MinValue;
+
+        public bool BrightnessSupported { get => _brightnessSupported; private set => Set(ref _brightnessSupported, value); }
+
+        public int Brightness
+        {
+            get => _brightness;
+            set
+            {
+                value = Math.Clamp(value, 0, 100);
+                if (!Set(ref _brightness, value) || _brightnessLoading) return;
+                _brightnessChanged = DateTime.Now;
+                _pendingBrightness = value;
+                if (!_brightnessWriting) WriteBrightness();
+            }
+        }
+
+        /// <summary>Zapisy w tle - przy przeciąganiu suwaka trafia tylko najnowsza wartość.</summary>
+        private async void WriteBrightness()
+        {
+            _brightnessWriting = true;
+            try
+            {
+                while (_pendingBrightness is int v)
+                {
+                    _pendingBrightness = null;
+                    await Task.Run(() => ScreenBrightness.Set(v));
+                }
+            }
+            catch (Exception ex) { Log.Write("Brightness", ex); }
+            finally { _brightnessWriting = false; }
+        }
+
+        /// <summary>Jasność mogła zmienić się klawiszami - odczyt w tle (nie w trakcie przeciągania suwaka).</summary>
+        private async void RefreshBrightness()
+        {
+            if (_brightnessReading || _brightnessWriting || (DateTime.Now - _brightnessChanged).TotalSeconds < 3) return;
+            _brightnessReading = true;
+            try
+            {
+                var v = await Task.Run(ScreenBrightness.Get);
+                if (_brightnessWriting || (DateTime.Now - _brightnessChanged).TotalSeconds < 3) return;
+                if (v is int b)
+                {
+                    _brightnessLoading = true;
+                    Brightness = b;
+                    _brightnessLoading = false;
+                    BrightnessSupported = true;
+                }
+                else BrightnessSupported = false;
+            }
+            catch (Exception ex) { Log.Write("Brightness read", ex); }
+            finally { _brightnessReading = false; _brightnessLoading = false; }
+        }
+
+        // ================================================================== reguły aplikacji (tryb eksperta)
+
+        public ObservableCollection<RuleVM> Rules { get; } = new();
+        public ObservableCollection<AppSuggestionVM> Suggestions { get; } = new();
+        public RelayCommand AddRuleCommand { get; }
+        public RelayCommand ToggleAddCommand { get; }
+        public bool HasRules => Rules.Count > 0;
+
+        public bool RulesEnabled
+        {
+            get => _settings.RulesEnabled;
+            set
+            {
+                if (_settings.RulesEnabled == value) return;
+                _settings.RulesEnabled = value;
+                _settings.Save();
+                Raise(nameof(RulesEnabled));
+            }
+        }
+
+        private bool _showAddRule;
+        public bool ShowAddRule
+        {
+            get => _showAddRule;
+            set
+            {
+                if (!Set(ref _showAddRule, value)) return;
+                if (value) LoadSuggestions();
+            }
+        }
+
+        private string _newRuleName = "", _newRuleProfile = "performance", _ruleStatus = "", _ruleError = "";
+        public string NewRuleName { get => _newRuleName; set { if (Set(ref _newRuleName, value ?? "")) RuleError = ""; } }
+        public string NewRuleProfile { get => _newRuleProfile; set => Set(ref _newRuleProfile, value ?? "performance"); }
+        public string RuleStatus { get => _ruleStatus; private set => Set(ref _ruleStatus, value); }
+        public string RuleError { get => _ruleError; private set => Set(ref _ruleError, value); }
+
+        private AppRule? _activeRule;
+        private string _beforeRule = "";
+
+        private async void LoadSuggestions()
+        {
+            try
+            {
+                var names = await Task.Run(() =>
+                {
+                    var set = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var p in System.Diagnostics.Process.GetProcesses())
+                    {
+                        try
+                        {
+                            // programy z oknem - tych użytkownik szuka (gry, przeglądarki, edytory)
+                            if (p.MainWindowHandle != IntPtr.Zero && p.Id != Environment.ProcessId) set.Add(p.ProcessName);
+                        }
+                        catch { }
+                        finally { p.Dispose(); }
+                    }
+                    foreach (var skip in new[] { "explorer", "ApplicationFrameHost", "TextInputHost", "SystemSettings", "ShellExperienceHost", "StartMenuExperienceHost", "SearchHost" })
+                        set.Remove(skip);
+                    return set.ToList();
+                });
+                Suggestions.Clear();
+                foreach (var n in names.Take(40)) Suggestions.Add(new AppSuggestionVM(n, x => NewRuleName = x));
+            }
+            catch (Exception ex) { Log.Write("Rule suggestions", ex); }
+        }
+
+        private void AddRule()
+        {
+            var name = AppSettings.NormalizeProcessName(NewRuleName);
+            if (name.Length == 0) { RuleError = Loc.T("RlErrEmpty"); return; }
+            if (_settings.Rules.Any(r => r.Process.Equals(name, StringComparison.OrdinalIgnoreCase))) { RuleError = Loc.T("RlErrExists"); return; }
+            var rule = new AppRule { Process = name, Profile = NewRuleProfile };
+            _settings.Rules.Add(rule);
+            _settings.Save();
+            Rules.Add(new RuleVM(this, rule));
+            Raise(nameof(HasRules));
+            NewRuleName = "";
+            ShowAddRule = false;
+            Log.Write($"Rule added: {name} -> {rule.Profile}");
+        }
+
+        internal void RemoveRule(RuleVM vm)
+        {
+            _settings.Rules.Remove(vm.Rule);
+            _settings.Save();
+            Rules.Remove(vm);
+            Raise(nameof(HasRules));
+        }
+
+        /// <summary>Czy w ogóle trzeba sprawdzać procesy (MainWindow pyta co 5 s).</summary>
+        public bool RulesNeeded => (_expert && _settings.RulesEnabled && _settings.Rules.Count > 0) || _activeRule != null;
+
+        /// <summary>
+        /// Co 5 s: lista uruchomionych programów (nazwy bez ".exe", małe litery). Pierwsza pasująca reguła
+        /// włącza swój tryb; gdy program się zamknie, wraca tryb automatyczny albo ten sprzed reguły.
+        /// </summary>
+        public void CheckRules(HashSet<string> running)
+        {
+            AppRule? match = null;
+            if (_expert && _settings.RulesEnabled)
+                match = _settings.Rules.FirstOrDefault(r => running.Contains(r.Process.ToLowerInvariant()));
+
+            if (match != null)
+            {
+                if (_activeRule == null || !_activeRule.Process.Equals(match.Process, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (_activeRule == null) _beforeRule = _profileKey;
+                    _activeRule = match;
+                    _active = PowerPlans.Active();
+                    ReadState();
+                    var p = Profiles.FirstOrDefault(x => x.Key == match.Profile);
+                    if (p != null && p.Key != _profileKey) ApplyProfile(p, userChoice: false);
+                    Event?.Invoke(Loc.F("EvRuleOn", match.Process, p?.Name ?? match.Profile));
+                    UpdateRuleState();
+                }
+            }
+            else if (_activeRule != null)
+            {
+                var ended = _activeRule;
+                _activeRule = null;
+                _active = PowerPlans.Active();
+                ReadState();
+                if (_settings.PowerAuto && _hasBattery) ApplyAuto();
+                else if (Profiles.FirstOrDefault(x => x.Key == _beforeRule) is { } back && back.Key != _profileKey) ApplyProfile(back, userChoice: false);
+                Event?.Invoke(Loc.F("EvRuleOff", ended.Process));
+                UpdateRuleState();
+            }
+        }
+
+        private void UpdateRuleState()
+        {
+            foreach (var r in Rules) r.IsActive = ReferenceEquals(r.Rule, _activeRule);
+            RuleStatus = _activeRule == null ? "" : Loc.F("RlActive", _activeRule.Process, Loc.T("Pf_" + _activeRule.Profile));
+        }
+
         public void Relocalize()
         {
+            foreach (var r in Rules) r.Relocalize();
+            UpdateRuleState();
             Raise(nameof(SourceText));
             foreach (var p in Profiles) p.Relocalize();
             foreach (var n in new[] { nameof(ScreenAcText), nameof(ScreenDcText), nameof(SleepAcText), nameof(SleepDcText) }) Raise(n);

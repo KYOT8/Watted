@@ -7,23 +7,51 @@ using System.Threading;
 namespace Watted.Core
 {
     /// <summary>
-    /// Osobny wątek w tle: co 1 s czyta czujniki i baterię, liczy sumy
-    /// i oddaje gotowy <see cref="Snapshot"/> przez zdarzenie.
+    /// Osobny wątek w tle: czyta czujniki w podanym tempie, liczy sumy i oddaje gotowy <see cref="Snapshot"/> przez zdarzenie.
+    /// Źródła, które potrafią odpowiadać długo (bateria, urządzenia Bluetooth), czytane są obok, więc procesor i karta na nie nie czekają.
     /// </summary>
     public sealed class SensorMonitor : IDisposable
     {
         private readonly Thread _thread;
-        private volatile bool _stop;
-        private readonly ManualResetEventSlim _wake = new(false);
+        private volatile bool _stop, _hurry, _resumed, _eager, _fastCpu;
+        private long _interval = TimeSpan.TicksPerSecond;
+        private readonly AutoResetEvent _wake = new(false);
 
         public event Action<Snapshot>? Updated;
-        public event Action? Initialized;
 
-        public TimeSpan Interval { get; set; } = TimeSpan.FromSeconds(1);
+        public TimeSpan Interval
+        {
+            get => TimeSpan.FromTicks(Interlocked.Read(ref _interval));
+            init => _interval = value.Ticks;
+        }
+
+        /// <summary>Tempo odczytów. Szybsze działa od razu, nie po dokończeniu długiej przerwy.</summary>
+        /// <param name="eager">Test: każda karta przy każdym odczycie, nawet gdy odpowiada wolno.</param>
+        public void SetPace(int seconds, bool eager)
+        {
+            _eager = eager;
+            long ticks = seconds * TimeSpan.TicksPerSecond;
+            if (Interlocked.Exchange(ref _interval, ticks) > ticks) _wake.Set();
+        }
+
+        /// <summary>Świeży odczyt od razu (okno właśnie się pokazało).</summary>
+        public void Hurry() { _hurry = true; _wake.Set(); }
+
+        /// <summary>Komputer się wybudził: uchwyt baterii otwieramy od nowa.</summary>
+        public void Resumed() { _resumed = true; Hurry(); }
 
         /// <summary>Szybkie odczyty poboru procesora między pełnymi odczytami (dla limitu mocy).</summary>
-        public volatile bool FastCpuEnabled;
+        public bool FastCpuEnabled
+        {
+            get => _fastCpu;
+            set { _fastCpu = value; if (value) _wake.Set(); }
+        }
         public event Action<double?>? FastCpu;
+        private volatile HardwareService? _hw;
+
+        /// <summary>Czujniki procesora i grafiki do informacji diagnostycznych.</summary>
+        public string DescribeSensors() => _hw?.Describe() ?? "";
+
         public static readonly TimeSpan FastInterval = TimeSpan.FromMilliseconds(250);
 
         public SensorMonitor()
@@ -41,51 +69,74 @@ namespace Watted.Core
         private void Run()
         {
             using var hw = new HardwareService();
-            using var battery = new BatteryService();
+            _hw = hw;
+            using var batteryService = new BatteryService();
 
             // Bateria jest gotowa od razu - pokaż ją, zanim biblioteka czujników skończy wykrywanie
+            BatteryReading? firstBattery = null;
             try
             {
-                var early = new Snapshot { Initializing = true, Battery = battery.Read() };
-                Updated?.Invoke(early);
+                firstBattery = batteryService.Read();
+                Updated?.Invoke(new Snapshot { Initializing = true, Battery = firstBattery });
             }
             catch (Exception ex) { Log.Write("Early snapshot", ex); }
 
+            StartupTrace.Mark("wątek czujników");
             var openSw = Stopwatch.StartNew();
             hw.Open();
             long openMs = openSw.ElapsedMilliseconds;
-            try { Initialized?.Invoke(); } catch { }
+            StartupTrace.Mark("czujniki wykryte");
 
-            var perf = new PerfStats(openMs);
+            var times = hw.Times;
+            var perf = new PerfStats(openMs, times);
+            var battery = new SideReader<BatteryReading?>("bateria", firstBattery, batteryService.Read);
+            var devices = new SideReader<List<PeripheralReading>>("urządzenia", new(), Peripherals.Read);
+            devices.Delay(TimeSpan.FromSeconds(1));   // pierwszy odczyt nie dzieli procesora z listą urządzeń
 
-            // Urządzenia Bluetooth: skan co 5 s - szybko widać rozłączenie i nowy poziom baterii,
-            // a koszt jest mały (czytamy tylko 2 właściwości na urządzenie)
-            var peripherals = new List<PeripheralReading>();
-            var peripheralsAt = DateTime.MinValue;
+            // płyta główna (wentylatory, temperatury): co 2 s - zmieniają się wolno
+            var board = (Fans: new List<FanReading>(), Temps: new List<BoardTempReading>(), Name: "");
+            long boardAt = 0;
+            int acLine = -1;
             var sw = new Stopwatch();
             bool first = true;
             while (!_stop)
             {
+                double since = first ? Interval.TotalSeconds : sw.Elapsed.TotalSeconds;
                 sw.Restart();
-                Snapshot snap;
-                if ((DateTime.Now - peripheralsAt).TotalSeconds >= 5)
-                {
-                    peripheralsAt = DateTime.Now;
-                    try { peripherals = Peripherals.Read(); }
-                    catch (Exception ex) { Log.Write("Peripherals read", ex); }
-                }
+                _hurry = false;
+                hw.Eager = _eager;
 
+                if (_resumed) { _resumed = false; batteryService.Reopen(); battery.Hurry(); }
+                int line = PowerStatus.Get().ACLineStatus;
+                if (line != acLine) { acLine = line; battery.Hurry(); }   // zasilacz podłączony albo odłączony
+                bool slowPace = Interval.TotalSeconds >= 5;
+                battery.Start(TimeSpan.FromSeconds(battery.Value is { OnAcPower: false } ? 2 : 5), times);
+                // rozłączona mysz albo słuchawki mają zniknąć szybko, ale tylko gdy ktoś na to patrzy
+                devices.Start(TimeSpan.FromSeconds(slowPace ? 30 : 5), times);
+
+                Snapshot snap;
                 try
                 {
-                    snap = BuildSnapshot(hw, battery);
-                    snap.Peripherals = peripherals;
+                    var components = hw.Read();
+                    snap = BuildSnapshot(components, battery.Take(40, times), hw.InitError);
+                    snap.Elapsed = since;
+                    snap.Peripherals = devices.Take(0, times);
+                    if (Environment.TickCount64 - boardAt >= 1900)
+                    {
+                        boardAt = Environment.TickCount64;
+                        try { board = hw.ReadBoard(); }
+                        catch (Exception ex) { Log.Write("Board read", ex); }
+                    }
+                    snap.Fans = board.Fans;
+                    snap.BoardTemps = board.Temps;
+                    snap.BoardName = board.Name;
                 }
                 catch (Exception ex)
                 {
                     Log.Write("BuildSnapshot", ex);
-                    snap = new Snapshot { HardwareError = ex.Message };
+                    snap = new Snapshot { HardwareError = ex.Message, Elapsed = since };
                 }
-                long readMs = sw.ElapsedMilliseconds;
+                double readMs = sw.Elapsed.TotalMilliseconds;
 
                 try { Updated?.Invoke(snap); }
                 catch (Exception ex) { Log.Write("Updated handler", ex); }
@@ -93,42 +144,45 @@ namespace Watted.Core
                 if (first)
                 {
                     first = false;
-                    perf.LogStartup(battery.Source);
+                    StartupTrace.FirstRead($"pierwszy odczyt ({readMs:0} ms)");
+                    perf.LogStartup(batteryService.Source);
                 }
-                perf.Add(readMs);
+                perf.Add(readMs, Interval.TotalSeconds);
 
-                var wait = Interval - sw.Elapsed;
-                if (wait < TimeSpan.FromMilliseconds(100)) wait = TimeSpan.FromMilliseconds(100);
-
-                // limit mocy: między pełnymi odczytami pobór procesora co 250 ms
-                var until = DateTime.UtcNow + wait;
-                while (!_stop && FastCpuEnabled)
+                // przerwa do następnego odczytu; zmiana tempa przerywa ją od razu
+                while (!_stop)
                 {
-                    var left = until - DateTime.UtcNow;
-                    if (left <= FastInterval) break;
-                    if (_wake.Wait(FastInterval)) break;
+                    double due = Math.Max(_hurry ? Math.Min(400, Interval.TotalMilliseconds) : Interval.TotalMilliseconds, readMs + 100);
+                    var left = TimeSpan.FromMilliseconds(due) - sw.Elapsed;
+                    if (left <= TimeSpan.Zero) break;
+                    if (!FastCpuEnabled || left <= FastInterval) { _wake.WaitOne(left); continue; }
+                    // limit mocy: między pełnymi odczytami pobór procesora co 250 ms
+                    if (_wake.WaitOne(FastInterval)) continue;
                     try { FastCpu?.Invoke(hw.ReadCpuPowerFast()); }
                     catch (Exception ex) { Log.Write("Fast CPU handler", ex); }
                 }
-                var rest = until - DateTime.UtcNow;
-                if (rest > TimeSpan.Zero && !_stop) _wake.Wait(rest);
             }
+            _hw = null;
+            battery.Take(1000);   // uchwyt baterii zamykamy dopiero po ostatnim odczycie
             // hw.Dispose() zamyka bibliotekę i zwalnia sterownik
         }
 
-        /// <summary>Pomiary wydajności zapisywane do logu co minutę (czas odczytu, CPU, RAM).</summary>
+        /// <summary>Pomiary wydajności w dzienniku: po pierwszej minucie, a potem co 5 minut (czas odczytu, źródła, CPU, RAM).</summary>
         private sealed class PerfStats
         {
             private readonly long _openMs;
+            private readonly SensorTimes _times;
             private readonly Process _proc = Process.GetCurrentProcess();
             private TimeSpan _cpuStart;
             private DateTime _wallStart;
-            private long _sum, _max;
+            private double _sum, _max;
             private int _n;
+            private bool _early = true;
 
-            public PerfStats(long openMs)
+            public PerfStats(long openMs, SensorTimes times)
             {
                 _openMs = openMs;
+                _times = times;
                 _cpuStart = _proc.TotalProcessorTime;
                 _wallStart = DateTime.UtcNow;
             }
@@ -145,45 +199,57 @@ namespace Watted.Core
                 catch { }
             }
 
-            public void Add(long ms)
+            public void Add(double ms, double interval)
             {
+                // komputer spał w trakcie odczytu: taki pomiar nic nie mówi i psułby średnią
+                if (ms > 60_000)
+                {
+                    try { _proc.Refresh(); } catch { }
+                    Restart();
+                    return;
+                }
                 _sum += ms; _n++;
                 if (ms > _max) _max = ms;
-                if (_n < 60) return;
+                var wall = DateTime.UtcNow - _wallStart;
+                if (wall.TotalSeconds < (_early ? 60 : 300)) return;
+                _early = false;
                 try
                 {
                     _proc.Refresh();
                     var cpu = _proc.TotalProcessorTime - _cpuStart;
-                    var wall = DateTime.UtcNow - _wallStart;
                     double cpuPct = cpu.TotalMilliseconds / wall.TotalMilliseconds / Environment.ProcessorCount * 100.0;
-                    Log.Write($"perf: odczyt śr. {(double)_sum / _n:0.0} ms, max {_max} ms, CPU {cpuPct:0.00} %, " +
-                              $"RAM {_proc.WorkingSet64 / 1048576} MB, prywatna {_proc.PrivateMemorySize64 / 1048576} MB");
-                    _cpuStart = _proc.TotalProcessorTime;
-                    _wallStart = DateTime.UtcNow;
+                    Log.Write($"perf: odczyt co {interval:0} s{(ScreenState.On ? "" : " (ekran zgaszony)")}, śr. {_sum / _n:0.0} ms, max {_max:0} ms " +
+                              $"[{_times}], CPU {cpuPct:0.00} %, " +
+                              $"RAM {_proc.WorkingSet64 / 1048576} MB, prywatna {_proc.PrivateMemorySize64 / 1048576} MB, " +
+                              StartupTrace.RuntimeStats());
                 }
                 catch { }
-                _sum = 0; _max = 0; _n = 0;
+                Restart();
+            }
+
+            private void Restart()
+            {
+                _sum = _max = 0;
+                _n = 0;
+                _times.Clear();
+                _wallStart = DateTime.UtcNow;
+                try { _cpuStart = _proc.TotalProcessorTime; } catch { }
             }
         }
 
-        private static Snapshot BuildSnapshot(HardwareService hw, BatteryService batteryService)
+        private static Snapshot BuildSnapshot(List<ComponentReading> components, BatteryReading? battery, string? error)
         {
-            var components = hw.Read();
-
-            BatteryReading? battery = null;
-            try { battery = batteryService.Read(); }
-            catch (Exception ex) { Log.Write("Battery", ex); }
-
             var snap = new Snapshot
             {
                 Components = components,
                 Battery = battery,
-                HardwareError = hw.InitError,
+                HardwareError = error,
             };
 
             var cpus = components.Where(c => c.Kind == ComponentKind.Cpu).ToList();
             var counted = components.Where(c => c.CountsToTotal).ToList();
             snap.CpuPowerMissing = cpus.Count == 0 || cpus.Any(c => c.Watts == null);
+            snap.CpuSensorsLimited = cpus.Any(c => c.CpuSensorsLimited);
 
             double componentsSum = counted.Where(c => c.Watts.HasValue).Sum(c => c.Watts!.Value);
             bool componentsPartial = counted.Any(c => c.Watts == null);

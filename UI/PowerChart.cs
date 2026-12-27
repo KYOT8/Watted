@@ -118,14 +118,20 @@ namespace Watted.UI
             InvalidateVisual();
         }
 
-        /// <summary>Przesuwa wszystkie serie o jedną próbkę i dopisuje nowe wartości.</summary>
-        public void Push(IReadOnlyDictionary<string, double?> values, bool redraw = true)
+        /// <summary>
+        /// Przesuwa wszystkie serie i dopisuje nowe wartości. Rzadszy odczyt (okno schowane) zajmuje tyle próbek,
+        /// ile trwał; po uśpieniu komputera zostaje przerwa.
+        /// </summary>
+        public void Push(IReadOnlyDictionary<string, double?> values, bool redraw = true, int steps = 1, bool gap = false)
         {
             foreach (var s in Series)
             {
                 var arr = s.Values;
-                Array.Copy(arr, 1, arr, 0, arr.Length - 1);
-                arr[^1] = values.TryGetValue(s.Key, out var v) ? v : null;
+                int n = Math.Clamp(steps, 1, arr.Length);
+                double? now = values.TryGetValue(s.Key, out var v) ? v : null;
+                Array.Copy(arr, n, arr, 0, arr.Length - n);
+                Array.Fill(arr, gap ? null : now, arr.Length - n, n);
+                arr[^1] = now;
             }
 
             // Usuń serie bez żadnej wartości w całym zakresie (np. "reszta" po podłączeniu ładowarki)
@@ -175,7 +181,8 @@ namespace Watted.UI
             int steps = 4;
             double stepMin = WindowMinutes / (double)steps;
             if (WindowMinutes == 5) { steps = 5; stepMin = 1; }
-            for (int k = steps; k >= 0; k--)
+            double free = plot.Right;   // od prawej do lewej: podpis, który wszedłby na sąsiada, znika
+            for (int k = 0; k <= steps; k++)
             {
                 double ago = k * stepMin;
                 double x = plot.Left + plot.Width * (1 - ago / WindowMinutes);
@@ -184,6 +191,8 @@ namespace Watted.UI
                            : $"−{ago:0.#} min";
                 var label = Text(txt, ppd, labelBrush);
                 double lx = k == 0 ? x - label.Width : (k == steps ? x : x - label.Width / 2);
+                if (k > 0 && lx + label.Width > free - 10) continue;
+                free = lx;
                 dc.DrawText(label, new Point(lx, plot.Bottom + 6));
             }
 

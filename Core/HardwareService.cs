@@ -20,6 +20,12 @@ namespace Watted.Core
         private readonly Dictionary<string, object> _plans = new();
         private int _tick;
 
+        /// <summary>Czasy odczytów do dziennika.</summary>
+        internal SensorTimes Times { get; } = new();
+
+        /// <summary>Test: każda karta przy każdym odczycie, nawet gdy odpowiada wolno.</summary>
+        public bool Eager { get; set; }
+
         public string? InitError { get; private set; }
         public bool IsOpen => _computer != null;
 
@@ -31,9 +37,12 @@ namespace Watted.Core
                 {
                     IsCpuEnabled = true,
                     IsGpuEnabled = true,
+                    // wentylatory i temperatury płyty (układ Super I/O - przez sterownik PawnIO)
+                    IsMotherboardEnabled = true,
                 };
                 c.Open();
                 _computer = c;
+                DisableHistoryAll();
             }
             catch (Exception ex)
             {
@@ -42,11 +51,48 @@ namespace Watted.Core
             }
         }
 
+        // ------------------------------------------------------------------ tempo urządzeń
+        //
+        // Karta graficzna i płyta mają własne tempo: gdy sterownik odpowiada długo (np. budzi uśpioną kartę), pytamy go
+        // rzadziej, a między odczytami zostają ostatnie wartości. Procesor jest czytany zawsze.
+
+        private const double SlowMs = 120;
+
+        private sealed class Beat
+        {
+            public string Label = "";
+            public double Last, Ms;
+            public bool Known;
+            public long NextAt;
+        }
+
+        private readonly Dictionary<IHardware, Beat> _beats = new(ReferenceEqualityComparer.Instance);
+
+        private void Refresh(IHardware hw, string? label = null, bool always = false)
+        {
+            if (!_beats.TryGetValue(hw, out var b)) _beats[hw] = b = new Beat { Label = label ?? ShortGpuName(SafeName(hw)) };
+            long now = Environment.TickCount64;
+            if (!always && !Eager && now < b.NextAt) return;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            try { UpdateRecursive(hw); }
+            finally
+            {
+                double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+                Times.Add(b.Label, ms);
+                b.Ms = b.Known ? Math.Min(b.Last, ms) : 0;   // pojedynczy skok się nie liczy
+                b.Last = ms;
+                b.Known = true;
+                b.NextAt = b.Ms > SlowMs ? now + (long)Math.Min(b.Ms * 12, 10_000) : 0;
+            }
+        }
+
         public List<ComponentReading> Read()
         {
             _tick++;
             var result = new List<ComponentReading>(4);
             if (_computer == null) return result;
+            // nowe czujniki (np. po wybudzeniu) - bez historii wartości w pamięci
+            if (_tick % 30 == 0) DisableHistoryAll();
 
             IList<IHardware> hardware;
             try { hardware = _computer.Hardware; }
@@ -59,13 +105,13 @@ namespace Watted.Core
                     switch (hw.HardwareType)
                     {
                         case HardwareType.Cpu:
-                            UpdateRecursive(hw);
+                            Refresh(hw, "procesor", always: true);
                             result.Add(ReadCpu(hw));
                             break;
                         case HardwareType.GpuNvidia:
                         case HardwareType.GpuAmd:
                         case HardwareType.GpuIntel:
-                            UpdateRecursive(hw);
+                            Refresh(hw);
                             result.Add(ReadGpu(hw));
                             break;
                     }
@@ -77,6 +123,8 @@ namespace Watted.Core
                 }
             }
 
+            FillIgpuPower(result);
+
             // CPU na górze, potem dedykowane GPU, na końcu zintegrowane
             result.Sort(static (a, b) =>
             {
@@ -86,6 +134,136 @@ namespace Watted.Core
                 return c != 0 ? c : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
             });
             return result;
+        }
+
+        // Pobór grafiki zintegrowanej podany przez procesor ("CPU Graphics", RAPL) - zapas dla iGPU
+        private double? _cpuGfx;
+        private bool _cpuGfxSeen;
+        private bool _meterGfxSeen;
+
+        /// <summary>
+        /// Zintegrowana grafika bez własnego odczytu poboru (częste w nowych Intel Core Ultra i Ryzen):
+        /// bierzemy część "grafika" z czujników procesora, a jeśli i jej brak - licznik Windows "Energy Meter".
+        /// Wartość pokazujemy dopiero, gdy źródło choć raz podało coś więcej niż zero (stałe 0 = brak danych).
+        /// </summary>
+        private void FillIgpuPower(List<ComponentReading> result)
+        {
+            foreach (var g in result)
+            {
+                if (g.Kind != ComponentKind.Gpu || !g.IsIntegratedGpu) continue;
+                if (g.Watts is > 0.05) continue;
+                double? w = null;
+                if (_cpuGfxSeen && _cpuGfx != null) w = _cpuGfx;
+                else if (CpuFallback.GraphicsPower() is { } m)
+                {
+                    if (m > 0.05) _meterGfxSeen = true;
+                    if (_meterGfxSeen) w = m;
+                }
+                if (w != null) g.Watts = w;
+            }
+        }
+
+        // ------------------------------------------------------------------ płyta główna: wentylatory i temperatury
+
+        /// <summary>Wentylatory, które choć raz się kręciły (nieużywane złącza pokazują stale 0).</summary>
+        private readonly HashSet<string> _fanSeen = new();
+
+        /// <summary>
+        /// Wentylatory płyty i kart graficznych oraz temperatury z płyty. Wywoływać po <see cref="Read"/>
+        /// (karty graficzne są już odświeżone); płytę odświeża sama.
+        /// </summary>
+        public (List<FanReading> Fans, List<BoardTempReading> Temps, string Board) ReadBoard()
+        {
+            var fans = new List<FanReading>();
+            var temps = new List<BoardTempReading>();
+            string board = "";
+            if (_computer == null) return (fans, temps, board);
+            IList<IHardware> hardware;
+            try { hardware = _computer.Hardware; }
+            catch { return (fans, temps, board); }
+
+            foreach (var hw in hardware)
+            {
+                try
+                {
+                    bool isGpu = hw.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel;
+                    if (hw.HardwareType == HardwareType.Motherboard)
+                    {
+                        Refresh(hw, "płyta");
+                        board = SafeName(hw);
+                    }
+                    else if (!isGpu) continue;
+
+                    var sensors = AllSensors(hw);
+                    var controls = sensors.Where(x => x.SensorType == SensorType.Control).ToList();
+                    int gpuFanNo = 0;
+                    foreach (var sn in sensors)
+                    {
+                        if (sn.SensorType == SensorType.Fan)
+                        {
+                            if (sn.Value is not { } v || float.IsNaN(v) || v < 0 || v > 20000) continue;
+                            string id = sn.Identifier.ToString();
+                            if (v > 50) _fanSeen.Add(id);
+                            if (!_fanSeen.Contains(id)) continue;
+                            // sterowanie o tym samym numerze ("Fan #2" ↔ "Fan Control #2" / "Fan #2")
+                            double? ctl = controls.FirstOrDefault(c => SameIndex(c, sn))?.Value is { } cv && !float.IsNaN(cv) ? cv : null;
+                            string name = sn.Name.Trim();
+                            if (isGpu)
+                            {
+                                gpuFanNo++;
+                                name = ShortGpuName(SafeName(hw)) + (gpuFanNo > 1 || sensors.Count(x => x.SensorType == SensorType.Fan) > 1 ? " · " + name : "");
+                            }
+                            fans.Add(new FanReading
+                            {
+                                Id = id,
+                                Name = name,
+                                Rpm = Math.Round(v),
+                                ControlPercent = ctl,
+                                IsGpu = isGpu,
+                                IsCpuFan = !isGpu && sn.Name.Contains("CPU", StringComparison.OrdinalIgnoreCase),
+                            });
+                        }
+                        else if (!isGpu && sn.SensorType == SensorType.Temperature)
+                        {
+                            if (sn.Value is not { } t || float.IsNaN(t)) continue;
+                            // odrzucamy puste wejścia: wartości spoza zakresu i stałe "zaślepki"
+                            if (t <= 5 || t >= 115) continue;
+                            temps.Add(new BoardTempReading(sn.Identifier.ToString(), sn.Name.Trim(), Math.Round(t, 1)));
+                        }
+                    }
+                }
+                catch (Exception ex) { Log.Write($"Board {SafeName(hw)}", ex); }
+            }
+
+            // najpierw procesor, potem płyta, na końcu karty graficzne
+            fans.Sort(static (a, b) =>
+            {
+                int c = b.IsCpuFan.CompareTo(a.IsCpuFan);
+                if (c != 0) return c;
+                c = a.IsGpu.CompareTo(b.IsGpu);
+                return c != 0 ? c : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+            });
+            // z płyty tylko kilka najważniejszych temperatur (nazwane, nie "Temperature #5")
+            temps = temps
+                .OrderBy(t => t.Name.StartsWith("Temperature", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                .Take(8).ToList();
+            return (fans, temps, board);
+        }
+
+        private static bool SameIndex(ISensor control, ISensor fan)
+        {
+            if (control.Index == fan.Index) return true;
+            static string? Num(string n) { var m = Regex.Match(n, @"#\s*(\d+)"); return m.Success ? m.Groups[1].Value : null; }
+            var a = Num(control.Name);
+            return a != null && a == Num(fan.Name);
+        }
+
+        private static string ShortGpuName(string name)
+        {
+            foreach (var p in new[] { "NVIDIA ", "AMD ", "Intel(R) ", "Intel " })
+                if (name.StartsWith(p, StringComparison.OrdinalIgnoreCase)) name = name[p.Length..];
+            return name.Replace("GeForce ", "").Replace("Radeon ", "").Trim();
         }
 
         /// <summary>
@@ -101,12 +279,60 @@ namespace Watted.Core
                 {
                     if (hw.HardwareType != HardwareType.Cpu) continue;
                     if (!_plans.TryGetValue(hw.Identifier.ToString(), out var o) || o is not CpuPlan plan) return null;
+                    if (plan.Package == null) return CpuFallback.PackagePower();
                     hw.Update();
-                    return ValidNonZero(plan.Package?.Raw());
+                    return ValidNonZero(plan.Package.Raw()) ?? CpuFallback.PackagePower();
                 }
             }
             catch (Exception ex) { Log.Write("Fast CPU read", ex); }
             return null;
+        }
+
+        // ================================================================== historia wartości w bibliotece
+        //
+        // LibreHardwareMonitor domyślnie trzyma w pamięci dobę wartości KAŻDEGO czujnika (i co sekundę
+        // przesuwa tę listę). Watted tej historii nie używa, a przy pracy w tle całymi dniami kosztowałaby
+        // dziesiątki MB pamięci i coraz więcej czasu procesora - wyłączamy ją.
+
+        private void DisableHistoryAll()
+        {
+            if (_computer == null) return;
+            try
+            {
+                foreach (var hw in _computer.Hardware) DisableHistory(hw);
+            }
+            catch (Exception ex) { Log.Write("Disable sensor history", ex); }
+        }
+
+        private static void DisableHistory(IHardware hw)
+        {
+            foreach (var s in hw.Sensors)
+            {
+                try { if (s.ValuesTimeWindow != TimeSpan.Zero) s.ValuesTimeWindow = TimeSpan.Zero; } catch { }
+            }
+            foreach (var sub in hw.SubHardware) DisableHistory(sub);
+        }
+
+        // ================================================================== diagnostyka
+
+        /// <summary>Lista czujników procesora i grafiki z wartościami (do zgłoszenia błędu). Tylko odczyt.</summary>
+        public string Describe()
+        {
+            var sb = new System.Text.StringBuilder();
+            try
+            {
+                var c = System.Globalization.CultureInfo.InvariantCulture;
+                if (_computer == null) return "LHM: not opened";
+                foreach (var hw in _computer.Hardware.ToList())
+                {
+                    if (hw.HardwareType is not (HardwareType.Cpu or HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel)) continue;
+                    sb.AppendLine($"[{hw.HardwareType}] {hw.Name}");
+                    foreach (var s in AllSensors(hw).Where(s => s.SensorType is SensorType.Power or SensorType.Temperature or SensorType.Load))
+                        sb.AppendLine($"  {s.SensorType} | {s.Name} = {(s.Value.HasValue ? s.Value.Value.ToString("0.##", c) : "null")}");
+                }
+            }
+            catch (Exception ex) { sb.AppendLine("Describe error: " + ex.Message); }
+            return sb.ToString();
         }
 
         private static void UpdateRecursive(IHardware hw)
@@ -130,7 +356,7 @@ namespace Watted.Core
 
         // ================================================================== wybór czujników
 
-        private enum PickMode { First, Sum, Max }
+        private enum PickMode { First, Sum, Max, Average }
 
         /// <summary>Zapamiętany wybór jednego lub kilku czujników.</summary>
         private sealed class Pick
@@ -155,6 +381,15 @@ namespace Watted.Core
                             sum += v.Value;
                         }
                         return sum;
+                    case PickMode.Average:
+                        float total = 0;
+                        int count = 0;
+                        foreach (var s in _sensors)
+                        {
+                            var v = Finite(s.Value);
+                            if (v is > 0) { total += v.Value; count++; }
+                        }
+                        return count > 0 ? total / count : null;
                     default:
                         float? max = null;
                         foreach (var s in _sensors)
@@ -201,7 +436,7 @@ namespace Watted.Core
         {
             public string Name = "";
             public int BuiltAt;
-            public Pick? Package, Cores, Gfx, Temp, Load;
+            public Pick? Package, Cores, Gfx, Temp, Load, Clock;
         }
 
         private ComponentReading ReadCpu(IHardware hw)
@@ -218,6 +453,24 @@ namespace Watted.Core
                 _plans[id] = plan;
                 r = EvaluateCpu(id, plan);
             }
+            _cpuGfx = Valid(plan.Gfx?.Raw());
+            if (_cpuGfx is > 0.05) _cpuGfxSeen = true;
+
+            // Czego biblioteka nie podała, bierzemy z samego Windows (bez sterownika)
+            if (r.Watts == null && CpuFallback.PackagePower() is { } w)
+            {
+                r.Watts = w;
+                r.Note = null;
+            }
+            if (r.TemperatureC == null)
+            {
+                r.CpuSensorsLimited = true;
+                r.TemperatureC = CpuFallback.Temperature();
+                r.TempApprox = r.TemperatureC != null;
+            }
+            r.LoadPercent ??= CpuFallback.Load();
+            // taktowanie bez sterownika: licznik Windows (to samo, co "Szybkość" w Menedżerze zadań)
+            r.ClockMHz ??= CpuFallback.ClockMHz();
             return r;
         }
 
@@ -255,6 +508,14 @@ namespace Watted.Core
 
             var loads = sensors.Where(s => s.SensorType == SensorType.Load).ToList();
             plan.Load = ByNames(loads, ValidLoad, "CPU Total", "Total") ?? ByContains(loads, ValidLoad, "Total");
+
+            // taktowanie: średnia z rdzeni ("Core #1", "P-Core #1", "CPU Core #1"); bez zegara magistrali i wartości "efektywnych"
+            var clocks = sensors.Where(s => s.SensorType == SensorType.Clock &&
+                                            s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase) &&
+                                            !s.Name.Contains("Bus", StringComparison.OrdinalIgnoreCase) &&
+                                            !s.Name.Contains("Effective", StringComparison.OrdinalIgnoreCase) &&
+                                            !s.Name.Contains("Average", StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (clocks.Length > 0) plan.Clock = new Pick(clocks, PickMode.Average);
             return plan;
         }
 
@@ -284,6 +545,7 @@ namespace Watted.Core
 
             r.TemperatureC = ValidTemp(p.Temp?.Raw());
             r.LoadPercent = ValidLoad(p.Load?.Raw());
+            r.ClockMHz = ValidClock(p.Clock?.Raw());
             return r;
         }
 
@@ -323,7 +585,7 @@ namespace Watted.Core
             public string Name = "";
             public bool Integrated;
             public int BuiltAt;
-            public Pick? Power, Temp, Load;
+            public Pick? Power, Temp, Load, Clock;
         }
 
         private ComponentReading ReadGpu(IHardware hw)
@@ -372,6 +634,9 @@ namespace Watted.Core
                                                   !s.Name.Contains("Memory", StringComparison.OrdinalIgnoreCase)))
                         ?? MaxOf(loads.Where(s => !s.Name.Contains("Memory", StringComparison.OrdinalIgnoreCase) &&
                                                   !s.Name.Contains("Bus", StringComparison.OrdinalIgnoreCase)));
+
+            var clocks = sensors.Where(s => s.SensorType == SensorType.Clock).ToList();
+            plan.Clock = ByNames(clocks, ValidClock, "GPU Core", "Core", "GPU", "Graphics");
             return plan;
         }
 
@@ -388,6 +653,7 @@ namespace Watted.Core
             Watts = Valid(p.Power?.Raw()),
             TemperatureC = ValidTemp(p.Temp?.Raw()),
             LoadPercent = ValidLoad(p.Load?.Raw()),
+            ClockMHz = ValidClock(p.Clock?.Raw()),
         };
 
         // ================================================================== walidacja
@@ -418,6 +684,13 @@ namespace Watted.Core
             if (!l.HasValue || !float.IsFinite(l.Value)) return null;
             if (l.Value < 0 || l.Value > 100.5) return null;
             return Math.Min(100, l.Value);
+        }
+
+        private static double? ValidClock(float? mhz)
+        {
+            if (!mhz.HasValue || !float.IsFinite(mhz.Value)) return null;
+            if (mhz.Value < 50 || mhz.Value > 9000) return null;
+            return mhz.Value;
         }
 
         private static string CleanName(string name)

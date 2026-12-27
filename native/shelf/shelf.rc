@@ -1,0 +1,31 @@
+#include <winver.h>
+#include <winuser.h>
+1 RT_MANIFEST "shelf.manifest"
+1 ICON "../../Assets/watted.ico"
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904b0"
+    BEGIN
+      VALUE "CompanyName", "Maciej Adamczyk (KYOTO)"
+      VALUE "FileDescription", "Watted - file shelf"
+      VALUE "FileVersion", "1.0.0"
+      VALUE "InternalName", "Watted.Shelf"
+      VALUE "LegalCopyright", "Maciej Adamczyk (KYOTO)"
+      VALUE "OriginalFilename", "Watted.Shelf.exe"
+      VALUE "ProductName", "Watted"
+      VALUE "ProductVersion", "1.0.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
