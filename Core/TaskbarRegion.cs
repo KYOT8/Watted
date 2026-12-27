@@ -52,7 +52,7 @@ namespace Watted.Core
             if (_want is not { } want) return;
             var r = TaskbarNative.WindowRect(bar);
             if (r.Width <= 0 || r.Height <= 0) return;
-            var m = TaskbarNative.MonitorRect(bar);
+            var m = TaskbarNative.BarScreen(bar);
             bool hidden = Math.Min(r.Right, m.Right) - Math.Max(r.Left, m.Left) < 10 || Math.Min(r.Bottom, m.Bottom) - Math.Max(r.Top, m.Top) < 10;
             var size = hidden ? (0, 0) : (r.Width, r.Height);
             // Eksplorator potrafi zdjąć region (np. po zmianie rozdzielczości)

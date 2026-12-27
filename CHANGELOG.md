@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.7.13
+- **The file shelf works with a monitor below the main one.** A hidden taskbar lies almost entirely beyond the edge of its screen, on the monitor underneath, so the shelf opened there and did not react to files dragged to the taskbar. It now stays on the taskbar's screen and uses that screen's scale
+- The same fix for everything else tied to the taskbar: Watted readings no longer move to the monitor below when the taskbar hides. A video or game in full screen on another monitor no longer hides the readings and the shelf or stops the clock
+- **Opening Watted's quick settings or calendar closes the Start menu**, as in Windows
+
 ## 4.7.12
 - **Day and month names follow Watted's language everywhere.** With Watted in English on a Polish Windows, the calendar above the taskbar still had Polish names. The time format and the first day of the week stay as in Windows
 - The window is called just "Watted" now, and the installer describes what Watted is today

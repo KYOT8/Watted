@@ -39,6 +39,7 @@ namespace Watted.UI
         private bool _closing, _armed;
         private readonly DispatcherTimer _watch;
         private IntPtr _prevForeground, _hook;
+        private long _settle;       // do kiedy zmiana okna na pierwszym planie to jeszcze znikające menu Start
         private TaskbarNative.WinEventDelegate? _hookProc;
 
         /// <summary>Zasobnik, nad którym staje panel (px ekranu); null - przy prawej krawędzi paska.</summary>
@@ -89,7 +90,7 @@ namespace Watted.UI
                 _card.Open(_from);
                 Enter();
                 // aktywny zostaje pasek zadań: automatycznie chowany pasek nie schowa się pod otwartym panelem
-                _prevForeground = GetForegroundWindow();
+                _prevForeground = Environment.TickCount64 < _settle ? IntPtr.Zero : GetForegroundWindow();
                 var tray = TaskbarNative.TaskbarHandle();
                 if (tray != IntPtr.Zero && _prevForeground != tray) SetForegroundWindow(tray);
                 // inne okno na pierwszym planie (klik w aplikację, pulpit, menu Start) = zamknięcie
@@ -97,7 +98,11 @@ namespace Watted.UI
                 var own = new WindowInteropHelper(this).Handle;
                 _hookProc = (_, _, hwnd, _, _, _, _) =>
                 {
-                    if (hwnd != TaskbarNative.TaskbarHandle() && hwnd != own) Dispatcher.BeginInvoke(new Action(SafeClose));
+                    if (hwnd == TaskbarNative.TaskbarHandle() || hwnd == own) return;
+                    if (Environment.TickCount64 >= _settle) { Dispatcher.BeginInvoke(new Action(SafeClose)); return; }
+                    // menu Start oddało miejsce oknu, które było pod nim: tam wróci fokus po zamknięciu panelu
+                    _prevForeground = hwnd;
+                    Dispatcher.BeginInvoke(new Action(() => { if (!_closing) SetForegroundWindow(TaskbarNative.TaskbarHandle()); }));
                 };
                 _hook = TaskbarNative.HookForeground(_hookProc);
             };
@@ -122,6 +127,20 @@ namespace Watted.UI
         }
 
         protected void SetBody(UIElement body) => _card.Body = body;
+
+        /// <summary>
+        /// Panel w miejsce otwartego menu Start, jak w Windows. Samo by nie zniknęło, bo klik w pasek zadań go nie zamyka.
+        /// </summary>
+        public void ReplaceStart()
+        {
+            _settle = Environment.TickCount64 + 700;
+            _prevForeground = IntPtr.Zero;
+            SystemControls.CloseStart();
+            // gdyby Windows zamykał je akurat sam, klawisz otworzyłby je z powrotem
+            var check = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            check.Tick += (_, _) => { check.Stop(); if (!_closing && SystemControls.IsStartOpen()) SystemControls.CloseStart(); };
+            check.Start();
+        }
 
         // ------------------------------------------------------------------ klawiatura (hasło sieci)
 
@@ -170,9 +189,13 @@ namespace Watted.UI
             // zamknięty drugim kliknięciem w zasobnik: fokus wraca tam, gdzie był (klik w inne okno ustawia go sam)
             try
             {
-                if (GetForegroundWindow() == TaskbarNative.TaskbarHandle() && _prevForeground != IntPtr.Zero &&
-                    _prevForeground != TaskbarNative.TaskbarHandle() && IsWindow(_prevForeground))
-                    SetForegroundWindow(_prevForeground);
+                var tray = TaskbarNative.TaskbarHandle();
+                if (GetForegroundWindow() == tray)
+                {
+                    // po menu Start nie wiadomo, co było przed nim
+                    var back = _prevForeground != IntPtr.Zero && IsWindow(_prevForeground) ? _prevForeground : TaskbarNative.TopWindow();
+                    if (back != IntPtr.Zero && back != tray) SetForegroundWindow(back);
+                }
             }
             catch { }
             _watch.Stop();
@@ -193,7 +216,7 @@ namespace Watted.UI
                 int pad = (int)Math.Round(Room * scale), gap = (int)Math.Round(Gap * scale);
                 var tb = TaskbarNative.Get();
                 var island = Anchor?.Invoke();
-                var mon = TaskbarNative.MonitorRect(TaskbarNative.TaskbarHandle());
+                var mon = TaskbarNative.BarScreen(TaskbarNative.TaskbarHandle());
                 bool top = tb?.Edge == TaskbarNative.Edge.Top;
                 var (left, over, right, under) = island ?? (tb is { Bounds: var b } ? (b.Right - gap - w / 2, b.Top, b.Right - gap, b.Bottom) : (mon.Right - gap - w / 2, mon.Bottom, mon.Right - gap, mon.Bottom));
                 // przy niskim ekranie okno kończy się na jego krawędzi, a karta mieści się w oknie

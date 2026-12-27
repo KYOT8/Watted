@@ -40,7 +40,7 @@ namespace Watted.Core
             if (!GetWindowRect(tray, out info.Bounds)) info.Bounds = abd.rc;
 
             // Pasek automatycznie chowany jest wtedy przesunięty prawie całkowicie poza ekran
-            IntPtr mon = MonitorFromWindow(tray, MONITOR_DEFAULTTONEAREST);
+            IntPtr mon = BarMonitor(info.Bounds, info.Edge);
             var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
             if (GetMonitorInfo(mon, ref mi))
             {
@@ -65,10 +65,48 @@ namespace Watted.Core
         }
 
         /// <summary>
-        /// Czy na pierwszym planie jest aplikacja pełnoekranowa (gra, film, prezentacja)
-        /// na monitorze z paskiem zadań.
+        /// Monitor paska. Schowany pasek prawie w całości leży już poza swoim ekranem - na sąsiednim, gdy jakiś tam jest -
+        /// więc rozstrzyga miejsce tuż przed tym brzegiem, którym pasek trzyma się swojego.
         /// </summary>
-        public static bool IsFullscreenAppActive()
+        private static IntPtr BarMonitor(RECT r, Edge edge)
+        {
+            var (x, y) = BeforeBar(r, edge);
+            return MonitorFromPoint(new POINT { X = x, Y = y }, MONITOR_DEFAULTTONEAREST);
+        }
+
+        public static (int X, int Y) BeforeBar(RECT r, Edge edge)
+        {
+            const int before = 4;
+            int x = (r.Left + r.Right) / 2, y = (r.Top + r.Bottom) / 2;
+            return edge switch
+            {
+                Edge.Top => (x, r.Bottom + before),
+                Edge.Left => (r.Right + before, y),
+                Edge.Right => (r.Left - before, y),
+                _ => (x, r.Top - before),
+            };
+        }
+
+        /// <summary>Monitor, do którego należy pasek (główny albo dodatkowy), także schowany.</summary>
+        public static IntPtr BarMonitor(IntPtr bar)
+        {
+            if (bar == IntPtr.Zero || !GetWindowRect(bar, out var r)) return MonitorFromWindow(bar, MONITOR_DEFAULTTONEAREST);
+            var abd = new APPBARDATA { cbSize = Marshal.SizeOf<APPBARDATA>(), hWnd = TaskbarHandle() };
+            var edge = SHAppBarMessage(ABM_GETTASKBARPOS, ref abd) != IntPtr.Zero ? (Edge)abd.uEdge : Edge.Bottom;
+            // pasek na innym monitorze może stać przy innej krawędzi (Windows 10)
+            return r.Width >= r.Height == edge is Edge.Top or Edge.Bottom ? BarMonitor(r, edge) : MonitorFromWindow(bar, MONITOR_DEFAULTTONEAREST);
+        }
+
+        /// <summary>Prostokąt monitora, do którego należy pasek.</summary>
+        public static RECT BarScreen(IntPtr bar)
+        {
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            return GetMonitorInfo(BarMonitor(bar), ref mi) ? mi.rcMonitor : default;
+        }
+
+        /// <summary>Czy na pierwszym planie jest aplikacja pełnoekranowa (gra, film, prezentacja).</summary>
+        /// <param name="onBar">Liczy się tylko monitor z paskiem zadań: film na drugim ekranie mu nie przeszkadza.</param>
+        public static bool IsFullscreenAppActive(bool onBar = false)
         {
             try
             {
@@ -78,6 +116,8 @@ namespace Watted.Core
                 // Menu Start, wyszukiwanie, centrum powiadomień itp. to okna powłoki Windows na cały ekran -
                 // to nie jest gra ani film, więc ich nie liczymy
                 if (IsShellWindow(fg)) return false;
+
+                if (onBar && MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) != BarMonitor(TaskbarHandle())) return false;
 
                 if (SHQueryUserNotificationState(out int state) == 0 && state is 3 or 4)
                     return true;
@@ -200,12 +240,19 @@ namespace Watted.Core
             return ((long)SHAppBarMessage(ABM_GETSTATE, ref abd) & ABS_AUTOHIDE) != 0;
         }
 
-        /// <summary>Prostokąt monitora, na którym leży okno.</summary>
-        public static RECT MonitorRect(IntPtr hwnd)
+        /// <summary>Okno programu, które leży na samym wierzchu, a gdy żadnego nie ma - pulpit.</summary>
+        public static IntPtr TopWindow()
         {
-            IntPtr mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-            return GetMonitorInfo(mon, ref mi) ? mi.rcMonitor : default;
+            for (var h = GetTopWindow(IntPtr.Zero); h != IntPtr.Zero; h = GetWindow(h, 2 /*NEXT*/))
+            {
+                if (!IsWindowVisible(h) || IsIconic(h) || (GetWindowLongPtr(h, GWL_EXSTYLE).ToInt64() & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) != 0) continue;
+                if (DwmGetWindowAttribute(h, 14 /*CLOAKED*/, out int cloaked, 4) == 0 && cloaked != 0) continue;
+                if (!GetWindowRect(h, out var r) || r.Width < 2 || r.Height < 2) continue;
+                GetWindowThreadProcessId(h, out uint pid);
+                if (pid != Environment.ProcessId && IsShellWindow(h)) continue;
+                return h;
+            }
+            return GetShellWindow();
         }
 
         public static (int X, int Y) CursorPos() => GetCursorPos(out var p) ? (p.X, p.Y) : (0, 0);
@@ -250,6 +297,13 @@ namespace Watted.Core
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? cls, string? name);
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
         [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+        [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(POINT at, uint flags);
+        [DllImport("user32.dll")] private static extern IntPtr GetTopWindow(IntPtr parent);
+        [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint which);
+        [DllImport("user32.dll")] private static extern IntPtr GetShellWindow();
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+        [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
+        [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
         [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr mon, ref MONITORINFO mi);
         [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, StringBuilder name, int max);

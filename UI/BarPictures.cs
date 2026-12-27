@@ -50,7 +50,7 @@ namespace Watted.UI
             _window.AddHook(OnMessage);
             // Eksplorator nie ma uprawnień administratora, a Watted ma - bez tego Windows nie przepuści wiadomości
             ChangeWindowMessageFilterEx(_window.Handle, Message, 1 /*MSGFLT_ALLOW*/, IntPtr.Zero);
-            _foreground = (_, _, _, _, _, _, _) => TrayFeed.Quiet = TaskbarNative.IsFullscreenAppActive();
+            _foreground = (_, _, _, _, _, _, _) => TrayFeed.Quiet = TaskbarNative.IsFullscreenAppActive(onBar: true);
             _hook = TaskbarNative.HookForeground(_foreground);
             TrayFeed.Changed += DrawTray;
             ThemeManager.SystemColorsChanged += Redraw;

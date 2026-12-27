@@ -88,7 +88,7 @@ namespace Watted.Core
         private void Place(IntPtr hwnd)
         {
             if (!GetWindowRect(hwnd, out var r) || r.Right <= r.Left || !Monitor(hwnd, out var work)) return;
-            if (MonitorFromWindow(hwnd, 2) != MonitorFromWindow(TaskbarNative.TaskbarHandle(), 2)) return;
+            if (MonitorFromWindow(hwnd, 2) != TaskbarNative.BarMonitor(TaskbarNative.TaskbarHandle())) return;
             if (!_panels.TryGetValue(hwnd, out var panel))
             {
                 if (_panels.Count > 20) _panels.Clear();
